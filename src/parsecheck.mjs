@@ -37,4 +37,7 @@ for (const f of process.argv.slice(2)) {
   }
 }
 
-if (unread) process.exit(2);
+// NOT process.exit(2). The wasm parser is already loaded and holds handles;
+// forcing exit under them can abort on Windows. Setting the code lets the
+// process finish with status 2, which is the same contract snapshot.mjs uses.
+if (unread) process.exitCode = 2;
