@@ -15,6 +15,8 @@ All notable changes to this project are recorded here. The format follows
   on Unix as well as on Windows.
 * An unreadable `--tree` file is refused with exit `2`. It is not treated as an
   empty dependency tree, which would invent dead `dependencyManagement` entries.
+* The finding example and the exit-code table appear once, at the top of the
+  README. `CHANGELOG.md` ships in the npm package.
 
 ## 0.4.0
 

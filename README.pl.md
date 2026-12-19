@@ -95,27 +95,8 @@ Node 18 albo nowszy. Nie trzeba klonować ani niczego ustawiać. Pięć detektor
 ## Jak wygląda jedno zgłoszenie
 
 Każde zgłoszenie odpowiada na trzy pytania, a trzecie jest powodem, dla którego
-to narzędzie istnieje: podaje poprawkę i jej nie stosuje.
-
-```
-## [1] Button#setOnMouseEntered -> Button#setStyle   sup=45/49 conf=92% odd=4
-
-   CO JEST NIESPOJNE
-     setStyle nie jest tu wolane, choc 45 z 49 miejsc wolajacych
-     setOnMouseEntered na tym samym odbiorniku je wola. Te 4 nie:
-     SharedButtonEffects.java:52  recv=btn  in setupHoverEffects@38
-      wolania tutaj: Button#setOnMouseEntered, Button#setOnMouseExited
-
-   JAK ZROBIONO W POZOSTALYCH MIEJSCACH
-     KeyMomentCategoryStyles.java:214  recv=targetButton  in applyPreviewToButton@211
-      wola oba: setOnMouseEntered oraz setStyle
-
-   GOTOWA POPRAWKA (nie zastosowana)
-     // SharedButtonEffects.java:52 — w setupHoverEffects@38, obok wolania, ktore juz tam jest:
-     + btn.setStyle(...);
-     // sprawdz argumenty wzgledem 45 miejsc, ktore je wolaja — regula wie,
-     // ze wolania brakuje, nie wie, co mu podac
-```
+to narzędzie istnieje: podaje poprawkę i jej nie stosuje. Przykład na górze tej
+strony jest jednym takim zgłoszeniem.
 
 **CO JEST NIESPÓJNE** nazywa populację, na której stoi werdykt — 45 z 49 — więc
 błędne zgłoszenie da się odrzucić w kilka sekund zamiast je badać.
@@ -288,13 +269,8 @@ zostaje do porównywania dwóch dowolnych zapisów.
 
 ## Kod wyjścia
 
-| kod | znaczenie |
-|---|---|
-| 0 | przebiegło, nic nowego do decyzji |
-| 1 | NOWE odchylenia (z `--fail-on-state`: jakiekolwiek) |
-| 2 | nic nie było do decyzji, a czegoś nie dało się odczytać, albo wiersz poleceń był zły |
-
-Dotyczy każdego detektora, nie tylko polecenia `diff`, więc nadaje się wprost do CI:
+Tabela na górze tej strony jest kontraktem. Dotyczy każdego detektora, nie tylko
+polecenia `diff`, więc nadaje się wprost do CI:
 
 ```bash
 odd-one-out java ./src/main/java --json .odd-one-out/java.json || echo "nowe odstępstwa"

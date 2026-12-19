@@ -96,27 +96,8 @@ Node 18 or newer. Nothing to clone and nothing to configure. Five detectors —
 ## What one finding looks like
 
 Every finding answers three questions, and the third one is the reason this tool
-exists: it hands you the fix and does not apply it.
-
-```
-## [1] Button#setOnMouseEntered -> Button#setStyle   sup=45/49 conf=92% odd=4
-
-   WHAT IS INCONSISTENT
-     setStyle is not called here, although 45 of the 49 places that call
-     setOnMouseEntered on the same receiver do call it. These 4 do not:
-     SharedButtonEffects.java:52  recv=btn  in setupHoverEffects@38
-      calls here: Button#setOnMouseEntered, Button#setOnMouseExited
-
-   HOW IT IS DONE ELSEWHERE
-     KeyMomentCategoryStyles.java:214  recv=targetButton  in applyPreviewToButton@211
-      calls both: setOnMouseEntered and setStyle
-
-   READY-MADE FIX (not applied)
-     // SharedButtonEffects.java:52 — in setupHoverEffects@38, next to the call already there:
-     + btn.setStyle(...);
-     // check the arguments against the 45 places that do call it — the rule knows
-     // the call is missing, not what to pass to it
-```
+exists: it hands you the fix and does not apply it. The example at the top of
+this page is one such finding.
 
 **WHAT IS INCONSISTENT** names the population the verdict rests on — 45 of 49 —
 so a wrong finding can be dismissed in seconds instead of investigated.
@@ -299,13 +280,8 @@ remains, for comparing any two saved runs.
 
 ## Exit code
 
-| exit | meaning |
-|---|---|
-| 0 | ran, and nothing new is actionable |
-| 1 | NEW deviations (with `--fail-on-state`: any at all) |
-| 2 | nothing was actionable and something could not be read, or the command line was wrong |
-
-This applies to every detector, not only to `diff`, so it drops straight into CI:
+The table at the top of this page is the contract. This applies to every
+detector, not only to `diff`, so it drops straight into CI:
 
 ```bash
 odd-one-out java ./src/main/java --json .odd-one-out/java.json || echo "new deviations"
