@@ -76,6 +76,10 @@ const S = {
     en: 'Note: {0} file(s) held bytes outside UTF-8 and were read with those bytes replaced, so the result may be incomplete: {1}',
     pl: 'Uwaga: {0} plik(ow) zawieral bajty spoza UTF-8 i zostal wczytany z ich podmiana, wiec wynik moze byc niepelny: {1}',
   },
+  'unreadableFiles': {
+    en: 'Note: {0} file(s) could not be read, so the result may be incomplete: {1}',
+    pl: 'Uwaga: nie udalo sie odczytac {0} plik(ow), wiec wynik moze byc niepelny: {1}',
+  },
   'mutedByComment': { en: 'muted by comment: {0}', pl: 'wyciszone komentarzem: {0}' },
   'mutedByConfig': { en: 'muted by config file: {0}', pl: 'wyciszone plikiem konfiguracyjnym: {0}' },
   'diffVsPrevious': { en: 'diff vs previous run: NEW={0}  GONE={1}  CHANGED={2}  unchanged={3}   (--all shows the full list)', pl: 'diff wobec poprzedniego przebiegu: NOWE={0}  ZNIKNELO={1}  ZMIENIONE={2}  bez zmian={3}   (--all pokazuje cala liste)' },

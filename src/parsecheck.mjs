@@ -11,7 +11,7 @@
 // deviation this tool looks for.
 import fs from 'node:fs';
 import { javaParser } from './parser.mjs';
-import { readSource, reportNonUtf8 } from './input.mjs';
+import { readSource } from './input.mjs';
 
 const p = await javaParser();
 

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { t } from './lang.mjs';
 import { makeFlag } from './args.mjs';
-import { readSource, reportNonUtf8, nonUtf8Files } from './input.mjs';
+import { readSource, reportReadIssues, unreadCount } from './input.mjs';
 import { summaryOf, exitCodeFor } from './summary.mjs';
 
 const argv = process.argv.slice(2);
@@ -427,7 +427,12 @@ const fileHash = (s) => {
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
   return Math.abs(h) % SUBSETS;
 };
-for (const u of all) u.subset = fileHash(u.file);
+// THE KEY IS THE PATH INSIDE THE TREE, NOT THE PATH ON THIS MACHINE.
+// Hashing the absolute path made the subset split — and therefore stabDesc —
+// depend on where the repository happened to be cloned. The same fixture then
+// produced different golden fields on two checkouts of the same commit.
+const subsetKey = (f) => path.relative(ROOT, f).split(path.sep).join('/');
+for (const u of all) u.subset = fileHash(subsetKey(u.file));
 
 for (const r of rules) {
   const supAi = new Array(SUBSETS).fill(0);
@@ -573,7 +578,7 @@ const visible = new Set(w.toShow.map(f => f.rule + '|' + f.file + '|' + f.line))
 const summary = summaryOf({
   actionable: snapFindings.length,
   parseErrors: parseErrors.length,
-  unreadable: nonUtf8Files().length,
+  unreadable: unreadCount(),
   // explained and notApplicable are zero because this detector has no
   // such category: a rule block is either reported or was never a candidate.
 });
@@ -687,4 +692,4 @@ if (shown >= TOP && rules.length > shown) {
 
 // One sentence if any source was not valid UTF-8. Printed last, so it is the
 // line left on screen rather than something scrolled past.
-reportNonUtf8(rel);
+reportReadIssues(rel);

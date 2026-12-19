@@ -1,0 +1,43 @@
+# odd-one-out — continuous integration.
+#
+# npm test is the contract. Node 18 is the floor in package.json engines;
+# 20 and 22 are the versions a visitor is likely to have. ubuntu-latest and
+# windows-latest both run, because path separators and permission bits are
+# exactly where a CLI that walks a tree tends to lie.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: npm test (node ${{ matrix.node }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['18', '20', '22']
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: install
+        run: npm ci
+
+      - name: npm test
+        run: npm test

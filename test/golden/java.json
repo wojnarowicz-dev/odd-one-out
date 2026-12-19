@@ -32,7 +32,7 @@
         "viol": 1,
         "unit": "alphaDeviates@34",
         "stab": 1,
-        "stabDesc": "2/2 subsets, 2/2 cumulative",
+        "stabDesc": "2/2 subsets, 4/4 cumulative",
         "pattern": [
           {
             "file": "TypesAlpha.java",
@@ -73,7 +73,7 @@
         "viol": 1,
         "unit": "deviates@32",
         "stab": 1,
-        "stabDesc": "1/1 subsets, 2/2 cumulative",
+        "stabDesc": "1/1 subsets, 4/4 cumulative",
         "pattern": [
           {
             "file": "PreIsEmpty.java",
@@ -110,7 +110,7 @@
         "viol": 1,
         "unit": "openFourth@26",
         "stab": 1,
-        "stabDesc": "1/1 subsets, 1/1 cumulative",
+        "stabDesc": "1/1 subsets, 3/3 cumulative",
         "pattern": [
           {
             "file": "Player.java",
@@ -143,7 +143,7 @@
         "viol": 1,
         "unit": "forgetsToCommit@27",
         "stab": 1,
-        "stabDesc": "1/1 subsets, 3/3 cumulative",
+        "stabDesc": "1/1 subsets, 1/1 cumulative",
         "pattern": [
           {
             "file": "TypesFromExpression.java",

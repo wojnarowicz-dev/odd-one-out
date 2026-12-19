@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import { flagAll as allValues } from './args.mjs';
 import { t } from './lang.mjs';
-import { readSource, reportNonUtf8, nonUtf8Files } from './input.mjs';
+import { readSource, reportReadIssues, unreadCount } from './input.mjs';
 import { summaryOf, exitCodeFor } from './summary.mjs';
 
 const argv = process.argv.slice(2);
@@ -147,7 +147,7 @@ console.log('');
 // FOUR STATES, ONE LINE, BECAUSE A BUILD READS ONE NUMBER.
 const summary = summaryOf({
   actionable: dead.length,
-  unreadable: nonUtf8Files().length,
+  unreadable: unreadCount(),
 });
 console.log('');
 console.log(t('summaryLine', summary.actionable, summary.explained,
@@ -201,4 +201,4 @@ if (dead.length === 0) {
 
 // One sentence if any source was not valid UTF-8. Printed last, so it is the
 // line left on screen rather than something scrolled past.
-reportNonUtf8();
+reportReadIssues();

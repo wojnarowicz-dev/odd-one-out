@@ -84,10 +84,23 @@ export function requireFile(pathArg, label) {
 // never supplies the text.
 const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const notUtf8 = [];
+const unread = [];
 
 /** Reads a source file exactly as before, and remembers if it was not UTF-8. */
 export function readSource(file) {
-  const buf = fs.readFileSync(file);
+  let buf;
+  try {
+    buf = fs.readFileSync(file);
+  } catch (e) {
+    // A file the process cannot open is not a crash and not a clean tree.
+    // Record it, return empty text so the rest of the run can finish, and
+    // name it at the end. The resilience suite looks for this sentence.
+    if (e && (e.code === 'EACCES' || e.code === 'EPERM')) {
+      if (!unread.some(u => u.file === file)) unread.push({ file, code: e.code });
+      return '';
+    }
+    throw e;
+  }
   try {
     strict.decode(buf);
   } catch {
@@ -101,6 +114,11 @@ export function nonUtf8Files() {
   return notUtf8.slice();
 }
 
+/** Files that could not be opened, plus files whose bytes were not UTF-8. */
+export function unreadCount() {
+  return notUtf8.length + unread.length;
+}
+
 /**
  * One sentence, printed at the end of a run, or nothing at all.
  * `rel` shortens the paths the same way the detector shortens its own.
@@ -111,4 +129,19 @@ export function reportNonUtf8(rel = (p => p)) {
   const more = notUtf8.length > 5 ? ', ...' : '';
   console.log('');
   console.log(t('nonUtf8Files', notUtf8.length, shown.join(', ') + more));
+}
+
+/** One sentence naming files the process could not open, or nothing at all. */
+export function reportUnreadable(rel = (p => p)) {
+  if (unread.length === 0) return;
+  const shown = unread.slice(0, 5).map(u => rel(u.file) + ' (' + u.code + ')');
+  const more = unread.length > 5 ? ', ...' : '';
+  console.log('');
+  console.log(t('unreadableFiles', unread.length, shown.join(', ') + more));
+}
+
+/** UTF-8 replacements and permission failures, both named, neither silent. */
+export function reportReadIssues(rel = (p => p)) {
+  reportNonUtf8(rel);
+  reportUnreadable(rel);
 }

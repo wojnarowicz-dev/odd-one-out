@@ -163,16 +163,27 @@ scenario('unreadable source file', 'read permission denied',
     const d = copyFixture('java', dir('bez-prawa'));
     const target = path.join(d, 'Locked.java');
     fs.copyFileSync(path.join(d, 'Player.java'), target);
-    const who = process.env.USERNAME || process.env.USER;
-    if (!who) return { skip: 'no USERNAME to deny' };
-    try {
-      execFileSync('icacls', [target, '/deny', who + ':(R)'], { stdio: 'ignore' });
-    } catch (e) {
-      return { skip: 'icacls failed: ' + String(e.message).slice(0, 60) };
+    if (process.platform === 'win32') {
+      const who = process.env.USERNAME || process.env.USER;
+      if (!who) return { skip: 'no USERNAME to deny' };
+      try {
+        execFileSync('icacls', [target, '/deny', who + ':(R)'], { stdio: 'ignore' });
+      } catch (e) {
+        return { skip: 'icacls failed: ' + String(e.message).slice(0, 60) };
+      }
+    } else {
+      // Unix has no icacls. chmod 000 is the same damage: the file is there
+      // and this process cannot open it. Root can still read it, so the
+      // check below decides whether the damage actually landed.
+      try {
+        fs.chmodSync(target, 0);
+      } catch (e) {
+        return { skip: 'chmod failed: ' + String(e.message).slice(0, 60) };
+      }
     }
     try {
       fs.readFileSync(target);
-      return { skip: 'icacls /deny did not actually block reading' };
+      return { skip: 'the deny did not actually block reading' };
     } catch {
       return ['java', d];
     }

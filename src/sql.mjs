@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { makeFlag } from './args.mjs';
 import { t } from './lang.mjs';
-import { readSource, reportNonUtf8, nonUtf8Files } from './input.mjs';
+import { readSource, reportReadIssues, unreadCount } from './input.mjs';
 import { summaryOf, exitCodeFor } from './summary.mjs';
 
 const argv = process.argv.slice(2);
@@ -230,7 +230,7 @@ const summary = summaryOf({
   explained: fixedLater.length,
   // A trigger function never needs EXECUTE: out of scope by construction.
   notApplicable: skippedByType.length,
-  unreadable: nonUtf8Files().length,
+  unreadable: unreadCount(),
 });
 console.log('');
 console.log(t('summaryLine', summary.actionable, summary.explained,
@@ -290,4 +290,4 @@ if (both.length < MINCONV) {
 
 // One sentence if any source was not valid UTF-8. Printed last, so it is the
 // line left on screen rather than something scrolled past.
-reportNonUtf8(rel);
+reportReadIssues(rel);

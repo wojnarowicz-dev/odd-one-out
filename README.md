@@ -1,5 +1,69 @@
 # odd-one-out
 
+[![CI](https://github.com/wojnarowicz-dev/odd-one-out/actions/workflows/ci.yml/badge.svg)](https://github.com/wojnarowicz-dev/odd-one-out/actions/workflows/ci.yml)
+
+Finds the one place in a repository that breaks a convention the rest of the same code already keeps. It never edits files; every finding comes with a fix to paste.
+
+```
+npx odd-one-out js .
+```
+
+Pure WASM, no native build. Node 18 or newer. Java, JavaScript, TypeScript, Maven `pom.xml`, and SQL migrations.
+
+```
+## [1] Button#setOnMouseEntered -> Button#setStyle   sup=45/49 conf=92% odd=4
+
+   WHAT IS INCONSISTENT
+     setStyle is not called here, although 45 of the 49 places that call
+     setOnMouseEntered on the same receiver do call it. These 4 do not:
+     SharedButtonEffects.java:52  recv=btn  in setupHoverEffects@38
+      calls here: Button#setOnMouseEntered, Button#setOnMouseExited
+
+   HOW IT IS DONE ELSEWHERE
+     KeyMomentCategoryStyles.java:214  recv=targetButton  in applyPreviewToButton@211
+      calls both: setOnMouseEntered and setStyle
+
+   READY-MADE FIX (not applied)
+     // SharedButtonEffects.java:52 — in setupHoverEffects@38, next to the call already there:
+     + btn.setStyle(...);
+     // check the arguments against the 45 places that do call it — the rule knows
+     // the call is missing, not what to pass to it
+```
+
+Copy this workflow into the repository you want to scan. The cache keeps the `.odd-one-out/` baseline, so the next run reports only what is new:
+
+```yaml
+name: odd-one-out
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/cache@v4
+        with:
+          path: .odd-one-out
+          key: baseline-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            baseline-${{ runner.os }}-
+      - run: npx odd-one-out js . --json .odd-one-out/js.json
+```
+
+| exit | meaning |
+|---|---|
+| 0 | ran, and nothing new is actionable |
+| 1 | NEW deviations (with `--fail-on-state`: any at all) |
+| 2 | nothing was actionable and something could not be read, or the command line was wrong |
+
+Related MIT tools: [looks-clean](https://github.com/wojnarowicz-dev/looks-clean), [said-vs-done](https://github.com/wojnarowicz-dev/said-vs-done), [supadrift](https://github.com/wojnarowicz-dev/supadrift). History: [CHANGELOG.md](CHANGELOG.md).
+
 For anyone working in a codebase whose rules nobody wrote down — your own from
 two years ago, or somebody else's from last week. The habits are in the code;
 they are just not in any document, and nothing tells you which of them were
@@ -16,74 +80,6 @@ that deviates. The tool has no thresholds pulled from thin air; it compares code
 to the rest of the same repository.
 
 **It never changes files.** Every finding comes with a ready-made fix to paste.
-
-## What changed in 0.4.0
-
-**If you run `deps` in CI, read this line: it can now return `1`.** Every other
-detector reads the previous run and reports what is NEW. `deps` wrote snapshots
-and never read one, so a second run listed the same deviations as the first,
-word for word — and the 0.3.0 note below said exactly that, apologising for it
-on screen. It now takes the same path as the rest: `1` when a deviation
-appeared that was not there last time, `0` for a state somebody has already
-seen, `--fail-on-state` for anyone who wants the other contract. Measured on
-117 classes of a real Java tree: first run 18 findings and exit `1`; second run
-`NEW=0 GONE=0 CHANGED=0 unchanged=18`, no sections printed, exit `0`; `--all`
-brings the full list back.
-
-**The `deps` snapshot is no longer cut by `--top`.** It was built from the
-first ten findings, so the baseline — and every diff taken against it —
-depended on a display flag: two runs differing only in `--top` reported
-different "new deviations" over untouched code. The file now holds everything
-and `--top` limits the printout, which is what it is for.
-
-Everything else is a gate rather than a feature:
-
-* **A new layer runs every detector twice** and requires the second run to know
-  about the first. Nothing measured that before: the golden suite compares the
-  CONTENTS of a snapshot, and no layer ran a detector twice. Five detectors
-  claimed the differential contract and four kept it, for a release.
-* **The README gate now asks whether a path an example names is one the reader
-  has.** Every command on this page is checked inside the repository, where
-  `test/` exists; the package ships `bin`, `src`, `skills` and these two pages.
-  `./src/main/java` names a directory in somebody else's project and is not a
-  broken promise; a path that lives here and does not travel is.
-
-## What changed in 0.3.0
-
-**If you run this in CI, read this line: the exit codes moved.** `2` now means
-*nothing was actionable AND something could not be read* — an empty directory,
-a file that will not parse. All five detectors used to exit `0` there, each
-printing a careful sentence saying there was nothing of its kind to read and
-then telling the build the project was fine. If your job treats any non-zero
-code as failure, nothing changes for you. If it distinguishes them, `2` is now
-reachable on a run that previously returned `0`.
-
-**And `deps` could not fail a build at all.** It ended without setting an exit
-code, so it returned `0` whatever it found — twenty-one findings on the
-material it was measured against, and a green build over every one. It now
-returns `2` when nothing could be read and `1` under `--fail-on-state`. It
-still cannot tell a NEW finding from an old one, because it writes snapshots
-and never reads one, and it now says so on screen instead of leaving you to
-guess.
-
-**A file that will not parse does not make a run worthless.** The Java trees
-this was measured on have two and three parse errors and still exit `1`,
-because they reported six and three hundred and ninety-three real deviations.
-`2` is for a run that concluded nothing.
-
-Every run now carries a `summary` field, on screen and in the JSON:
-
-```json
-"summary": {
-  "actionable": 6, "explained": 0, "notApplicable": 0, "unreachable": 2,
-  "unreachableIs": { "aQuestionForAPerson": 0, "couldNotBeRead": 2 }
-}
-```
-
-The five detectors do not all have four states. `sql` has all four because it
-already counted the reasons it sets things aside; `java`, `js`, `pom` and
-`deps` have no "looked at and set aside" category at all, so those numbers are
-zero — because the category does not exist, not because nothing fell into it.
 
 ## Run it without installing
 
@@ -303,8 +299,13 @@ remains, for comparing any two saved runs.
 
 ## Exit code
 
-`0` — no new deviations. `1` — there are new ones. This applies to every
-detector, not only to `diff`, so it drops straight into CI:
+| exit | meaning |
+|---|---|
+| 0 | ran, and nothing new is actionable |
+| 1 | NEW deviations (with `--fail-on-state`: any at all) |
+| 2 | nothing was actionable and something could not be read, or the command line was wrong |
+
+This applies to every detector, not only to `diff`, so it drops straight into CI:
 
 ```bash
 odd-one-out java ./src/main/java --json .odd-one-out/java.json || echo "new deviations"
@@ -312,7 +313,8 @@ odd-one-out java ./src/main/java --json .odd-one-out/java.json || echo "new devi
 
 On the first run (no snapshot yet) every finding is new, so the code is `1`. On
 the next run with unchanged code — `0`. A usage error (bad path, missing
-argument) exits `2`.
+argument) exits `2`. `2` also means the run concluded nothing: an empty
+directory, or a file that will not parse, with no finding to show for the rest.
 
 ### What the `sql` detector no longer counts — changed in 0.2.0
 

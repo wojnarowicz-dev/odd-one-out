@@ -1,5 +1,69 @@
 # odd-one-out
 
+[![CI](https://github.com/wojnarowicz-dev/odd-one-out/actions/workflows/ci.yml/badge.svg)](https://github.com/wojnarowicz-dev/odd-one-out/actions/workflows/ci.yml)
+
+Znajduje to jedno miejsce w repozytorium, które łamie konwencję, której reszta tego samego kodu już przestrzega. Nie zmienia plików; przy każdym zgłoszeniu pokazuje poprawkę do wklejenia.
+
+```
+npx odd-one-out js .
+```
+
+Czysty WASM, bez natywnego budowania. Node 18 albo nowszy. Java, JavaScript, TypeScript, Maven `pom.xml` i migracje SQL.
+
+```
+## [1] Button#setOnMouseEntered -> Button#setStyle   sup=45/49 conf=92% odd=4
+
+   CO JEST NIESPOJNE
+     setStyle nie jest tu wolane, choc 45 z 49 miejsc wolajacych
+     setOnMouseEntered na tym samym odbiorniku je wola. Te 4 nie:
+     SharedButtonEffects.java:52  recv=btn  in setupHoverEffects@38
+      wolania tutaj: Button#setOnMouseEntered, Button#setOnMouseExited
+
+   JAK ZROBIONO W POZOSTALYCH MIEJSCACH
+     KeyMomentCategoryStyles.java:214  recv=targetButton  in applyPreviewToButton@211
+      wola oba: setOnMouseEntered oraz setStyle
+
+   GOTOWA POPRAWKA (nie zastosowana)
+     // SharedButtonEffects.java:52 — w setupHoverEffects@38, obok wolania, ktore juz tam jest:
+     + btn.setStyle(...);
+     // sprawdz argumenty wzgledem 45 miejsc, ktore je wolaja — regula wie,
+     // ze wolania brakuje, a nie co do niego przekazac
+```
+
+Skopiuj ten workflow do repozytorium, które chcesz przeskanować. Cache trzyma bazę `.odd-one-out/`, więc kolejne uruchomienie zgłasza tylko to, co nowe:
+
+```yaml
+name: odd-one-out
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/cache@v4
+        with:
+          path: .odd-one-out
+          key: baseline-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            baseline-${{ runner.os }}-
+      - run: npx odd-one-out js . --json .odd-one-out/js.json
+```
+
+| kod | znaczenie |
+|---|---|
+| 0 | przebiegło, nic nowego do decyzji |
+| 1 | NOWE odchylenia (z `--fail-on-state`: jakiekolwiek) |
+| 2 | nic nie było do decyzji, a czegoś nie dało się odczytać, albo wiersz poleceń był zły |
+
+Pokrewne narzędzia MIT: [looks-clean](https://github.com/wojnarowicz-dev/looks-clean), [said-vs-done](https://github.com/wojnarowicz-dev/said-vs-done), [supadrift](https://github.com/wojnarowicz-dev/supadrift). Historia: [CHANGELOG.md](CHANGELOG.md).
+
 Dla każdego, kto pracuje w kodzie, którego reguł nikt nie spisał — własnym
 sprzed dwóch lat albo cudzym sprzed tygodnia. Nawyki siedzą w kodzie, tyle że
 nie ma ich w żadnym dokumencie i nic nie mówi, które z nich były zamierzone.
@@ -15,74 +79,6 @@ progów z sufitu; porównuje kod do reszty tego samego repozytorium.
 
 **Nie zmienia plików.** Przy każdym zgłoszeniu pokazuje gotową poprawkę do
 wklejenia.
-
-## Co się zmieniło w 0.4.0
-
-**Jeśli uruchamiasz `deps` w CI, przeczytaj ten wiersz: teraz może zwrócić
-`1`.** Każdy inny detektor czyta poprzedni przebieg i zgłasza to, co NOWE.
-`deps` zapisywał migawki i nigdy żadnej nie czytał, więc drugi przebieg
-wypisywał te same odchylenia co pierwszy, co do słowa — i notka z 0.3.0 niżej
-mówiła dokładnie to, przepraszając za to na ekranie. Teraz idzie tą samą drogą
-co reszta: `1`, gdy odchylenie pojawiło się od ostatniego razu, `0` dla stanu,
-który ktoś już widział, `--fail-on-state` dla chcących drugiego kontraktu.
-Zmierzone na 117 klasach prawdziwego drzewa Javy: pierwszy przebieg 18 zgłoszeń
-i kod `1`; drugi `NOWE=0 ZNIKNELO=0 ZMIENIONE=0 bez zmian=18`, zero sekcji,
-kod `0`; `--all` przywraca pełną listę.
-
-**Migawka `deps` nie jest już cięta przez `--top`.** Powstawała z pierwszych
-dziesięciu zgłoszeń, więc baza porównań — i każda różnica wobec niej —
-zależała od przełącznika wyświetlania: dwa przebiegi różniące się wyłącznie
-`--top` zgłaszały inne „nowe odchylenia" nad nietkniętym kodem. Plik trzyma
-teraz wszystko, a `--top` ogranicza wydruk, czyli to, do czego służy.
-
-Reszta to bramki, nie funkcje:
-
-* **Nowa warstwa uruchamia każdy detektor dwa razy** i wymaga, żeby drugi
-  przebieg wiedział o pierwszym. Nic tego wcześniej nie mierzyło: zestaw
-  golden porównuje ZAWARTOŚĆ migawki, a żadna warstwa nie uruchamiała
-  detektora dwukrotnie. Pięć detektorów obiecywało kontrakt różnicowy,
-  cztery go dotrzymywały — przez całe wydanie.
-* **Bramka README pyta teraz, czy ścieżka z przykładu jest tym, co czytelnik
-  ma.** Każde polecenie z tej strony jest sprawdzane w repozytorium, gdzie
-  `test/` istnieje; paczka wiezie `bin`, `src`, `skills` i te dwie strony.
-  `./src/main/java` nazywa katalog w cudzym projekcie i nie jest złamaną
-  obietnicą; ścieżka, która leży tutaj i nie jedzie — jest.
-
-## Co się zmieniło w 0.3.0
-
-**Jeśli uruchamiasz to w CI, przeczytaj ten wiersz: kody wyjścia się zmieniły.**
-`2` znaczy teraz *nic nie było do decyzji, a czegoś nie dało się odczytać* —
-pusty katalog, plik nie do sparsowania. Wszystkie pięć detektorów wychodziło
-tam z `0`: każdy wypisywał staranne zdanie, że nie ma nic swojego rodzaju do
-przeczytania, i mówił budowaniu, że projekt jest w porządku. Jeśli Twoje
-zadanie traktuje każdy niezerowy kod jako porażkę, nic się nie zmienia. Jeśli
-je rozróżnia, `2` jest teraz osiągalne tam, gdzie wcześniej było `0`.
-
-**A `deps` w ogóle nie umiał zepsuć budowania.** Kończył bez ustawienia kodu,
-więc zwracał `0` niezależnie od tego, co znalazł — dwadzieścia jeden zgłoszeń
-na mierzonym materiale i zielone budowanie nad każdym z nich. Teraz zwraca
-`2`, gdy nic nie dało się odczytać, i `1` przy `--fail-on-state`. Nadal nie
-odróżni NOWEGO zgłoszenia od starego, bo zapisuje migawki i nigdy żadnej nie
-czyta — i teraz mówi to na ekranie, zamiast zostawiać to domysłom.
-
-**Plik, którego nie da się sparsować, nie unieważnia przebiegu.** Drzewa Javy,
-na których to mierzono, mają dwa i trzy błędy parsowania i dalej wychodzą z
-`1`, bo zgłosiły sześć i trzysta dziewięćdziesiąt trzy prawdziwe odchylenia.
-`2` jest dla przebiegu, który nie rozstrzygnął niczego.
-
-Każdy przebieg niesie teraz pole `summary`, na ekranie i w JSON-ie:
-
-```json
-"summary": {
-  "actionable": 6, "explained": 0, "notApplicable": 0, "unreachable": 2,
-  "unreachableIs": { "aQuestionForAPerson": 0, "couldNotBeRead": 2 }
-}
-```
-
-Pięć detektorów nie ma wszystkich czterech stanów. `sql` ma, bo już wcześniej
-liczył powody, dla których coś odkłada; `java`, `js`, `pom` i `deps` nie mają
-kategorii „obejrzane i odłożone" w ogóle, więc te liczby są zerami — bo
-kategoria nie istnieje, a nie dlatego, że nic w nią nie wpadło.
 
 ## Uruchomienie bez instalowania
 
@@ -292,8 +288,13 @@ zostaje do porównywania dwóch dowolnych zapisów.
 
 ## Kod wyjścia
 
-`0` — brak nowych odstępstw. `1` — są nowe. Dotyczy każdego detektora, nie tylko
-polecenia `diff`, więc nadaje się wprost do CI:
+| kod | znaczenie |
+|---|---|
+| 0 | przebiegło, nic nowego do decyzji |
+| 1 | NOWE odchylenia (z `--fail-on-state`: jakiekolwiek) |
+| 2 | nic nie było do decyzji, a czegoś nie dało się odczytać, albo wiersz poleceń był zły |
+
+Dotyczy każdego detektora, nie tylko polecenia `diff`, więc nadaje się wprost do CI:
 
 ```bash
 odd-one-out java ./src/main/java --json .odd-one-out/java.json || echo "nowe odstępstwa"
@@ -301,7 +302,8 @@ odd-one-out java ./src/main/java --json .odd-one-out/java.json || echo "nowe ods
 
 Przy pierwszym uruchomieniu (brak zapisu) wszystkie zgłoszenia są nowe, więc kod
 to `1`. Przy kolejnym bez zmian w kodzie — `0`. Błąd użycia (zła ścieżka, brak
-argumentu) kończy się kodem `2`.
+argumentu) kończy się kodem `2`. `2` znaczy też, że przebieg niczego nie
+rozstrzygnął: pusty katalog albo plik nie do sparsowania, bez zgłoszenia w zamian.
 
 ### Czego detektor `sql` już nie liczy — zmiana w 0.2.0
 
