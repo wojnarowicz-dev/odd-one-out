@@ -11,12 +11,18 @@
 // deviation this tool looks for.
 import fs from 'node:fs';
 import { javaParser } from './parser.mjs';
-import { readSource } from './input.mjs';
+import { readSource, wasUnreadable } from './input.mjs';
 
 const p = await javaParser();
+let unread = 0;
 
 for (const f of process.argv.slice(2)) {
   const src = readSource(f);
+  if (wasUnreadable(f)) {
+    console.log('=== ' + f.split(/[\\/]/).pop() + '  unreadable');
+    unread++;
+    continue;
+  }
   const t = p.parse(src);
   const errs = [];
   const w = n => {
@@ -30,3 +36,5 @@ for (const f of process.argv.slice(2)) {
     console.log('    ' + src.slice(e.startIndex, Math.min(e.endIndex, e.startIndex + 120)).replace(/\n/g, ' | '));
   }
 }
+
+if (unread) process.exit(2);

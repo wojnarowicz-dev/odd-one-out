@@ -13,6 +13,8 @@ All notable changes to this project are recorded here. The format follows
 * A source file the process cannot open is named in the report. The run no
   longer dies with a stack trace, and the resilience check can stage that case
   on Unix as well as on Windows.
+* An unreadable `--tree` file is refused with exit `2`. It is not treated as an
+  empty dependency tree, which would invent dead `dependencyManagement` entries.
 
 ## 0.4.0
 

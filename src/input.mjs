@@ -119,6 +119,11 @@ export function unreadCount() {
   return notUtf8.length + unread.length;
 }
 
+/** True when this path was opened and the process was refused. */
+export function wasUnreadable(file) {
+  return unread.some(u => u.file === file);
+}
+
 /**
  * One sentence, printed at the end of a run, or nothing at all.
  * `rel` shortens the paths the same way the detector shortens its own.
