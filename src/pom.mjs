@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import { flagAll as allValues } from './args.mjs';
 import { t } from './lang.mjs';
-import { readSource, reportNonUtf8, nonUtf8Files } from './input.mjs';
+import { readSource, reportReadIssues, unreadCount, wasUnreadable } from './input.mjs';
 import { summaryOf, exitCodeFor } from './summary.mjs';
 
 const argv = process.argv.slice(2);
@@ -32,6 +32,14 @@ const { loadConfig } = await import('./config.mjs');
 const cfg = loadConfig(argv, POM.replace(/[^\/]+$/, ''));
 
 const xml = readSource(POM);
+// AN UNREAD TREE IS NOT AN EMPTY TREE. Empty text here used to mean "no
+// artefacts", so every managed entry looked dead and the build went red over
+// a file nobody opened. The dispatcher already refuses an unreadable --tree;
+// this is the same refusal when the detector is started on its own.
+if (wasUnreadable(POM)) {
+  reportReadIssues();
+  process.exit(2);
+}
 
 // --- properties, żeby rozwinąć ${...} w wersjach ---
 const props = new Map();
@@ -85,6 +93,10 @@ for (const m of xml.matchAll(/<dependencies>([\s\S]*?)<\/dependencies>/g)) {
 const inTree = new Set();
 for (const f of TREES) {
   const txt = readSource(f);
+  if (wasUnreadable(f)) {
+    reportReadIssues();
+    process.exit(2);
+  }
   for (const line of txt.split('\n')) {
     const m = line.match(/([A-Za-z0-9_.\-]+):([A-Za-z0-9_.\-]+):[a-z-]+:([^:\s]+)(:[a-z]+)?\s*$/);
     if (m) inTree.add(m[1] + ':' + m[2]);
@@ -147,7 +159,7 @@ console.log('');
 // FOUR STATES, ONE LINE, BECAUSE A BUILD READS ONE NUMBER.
 const summary = summaryOf({
   actionable: dead.length,
-  unreadable: nonUtf8Files().length,
+  unreadable: unreadCount(),
 });
 console.log('');
 console.log(t('summaryLine', summary.actionable, summary.explained,
@@ -201,4 +213,4 @@ if (dead.length === 0) {
 
 // One sentence if any source was not valid UTF-8. Printed last, so it is the
 // line left on screen rather than something scrolled past.
-reportNonUtf8();
+reportReadIssues();

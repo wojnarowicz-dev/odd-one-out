@@ -1,0 +1,107 @@
+# Changelog
+
+All notable changes to this project are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## Unreleased
+
+* README opens with the one-line run, a real finding, a GitHub Actions snippet,
+  and the exit-code table. Release notes live in this file.
+* CI runs `npm test` on Node 18, 20 and 22, on Ubuntu and Windows.
+* Pattern-stability subsets hash the path inside the scanned tree, so the same
+  checkout produces the same `stabDesc` on every machine.
+* A source file the process cannot open is named in the report. The run no
+  longer dies with a stack trace, and the resilience check can stage that case
+  on Unix as well as on Windows.
+* An unreadable `--tree` file is refused with exit `2`. It is not treated as an
+  empty dependency tree, which would invent dead `dependencyManagement` entries.
+* The finding example and the exit-code table appear once, at the top of the
+  README. `CHANGELOG.md` ships in the npm package.
+
+## 0.4.0
+
+**If you run `deps` in CI, read this line: it can now return `1`.** Every other
+detector reads the previous run and reports what is NEW. `deps` wrote snapshots
+and never read one, so a second run listed the same deviations as the first,
+word for word — and the 0.3.0 note below said exactly that, apologising for it
+on screen. It now takes the same path as the rest: `1` when a deviation
+appeared that was not there last time, `0` for a state somebody has already
+seen, `--fail-on-state` for anyone who wants the other contract. Measured on
+117 classes of a real Java tree: first run 18 findings and exit `1`; second run
+`NEW=0 GONE=0 CHANGED=0 unchanged=18`, no sections printed, exit `0`; `--all`
+brings the full list back.
+
+**The `deps` snapshot is no longer cut by `--top`.** It was built from the
+first ten findings, so the baseline — and every diff taken against it —
+depended on a display flag: two runs differing only in `--top` reported
+different "new deviations" over untouched code. The file now holds everything
+and `--top` limits the printout, which is what it is for.
+
+Everything else is a gate rather than a feature:
+
+* **A new layer runs every detector twice** and requires the second run to know
+  about the first. Nothing measured that before: the golden suite compares the
+  CONTENTS of a snapshot, and no layer ran a detector twice. Five detectors
+  claimed the differential contract and four kept it, for a release.
+* **The README gate now asks whether a path an example names is one the reader
+  has.** Every command on this page is checked inside the repository, where
+  `test/` exists; the package ships `bin`, `src`, `skills` and these two pages.
+  `./src/main/java` names a directory in somebody else's project and is not a
+  broken promise; a path that lives here and does not travel is.
+
+## 0.3.0
+
+**If you run this in CI, read this line: the exit codes moved.** `2` now means
+*nothing was actionable AND something could not be read* — an empty directory,
+a file that will not parse. All five detectors used to exit `0` there, each
+printing a careful sentence saying there was nothing of its kind to read and
+then telling the build the project was fine. If your job treats any non-zero
+code as failure, nothing changes for you. If it distinguishes them, `2` is now
+reachable on a run that previously returned `0`.
+
+**And `deps` could not fail a build at all.** It ended without setting an exit
+code, so it returned `0` whatever it found — twenty-one findings on the
+material it was measured against, and a green build over every one. It now
+returns `2` when nothing could be read and `1` under `--fail-on-state`. It
+still cannot tell a NEW finding from an old one, because it writes snapshots
+and never reads one, and it now says so on screen instead of leaving you to
+guess.
+
+**A file that will not parse does not make a run worthless.** The Java trees
+this was measured on have two and three parse errors and still exit `1`,
+because they reported six and three hundred and ninety-three real deviations.
+`2` is for a run that concluded nothing.
+
+Every run now carries a `summary` field, on screen and in the JSON:
+
+```json
+"summary": {
+  "actionable": 6, "explained": 0, "notApplicable": 0, "unreachable": 2,
+  "unreachableIs": { "aQuestionForAPerson": 0, "couldNotBeRead": 2 }
+}
+```
+
+The five detectors do not all have four states. `sql` has all four because it
+already counted the reasons it sets things aside; `java`, `js`, `pom` and
+`deps` have no "looked at and set aside" category at all, so those numbers are
+zero — because the category does not exist, not because nothing fell into it.
+
+## 0.2.1
+
+The npm description and keywords are checked against `src/scope.mjs`. A search
+for `typescript` or `supabase` can find a tool that reads both.
+
+## 0.2.0
+
+**A function that returns `trigger` or `event_trigger` is not a deviation.**
+PostgreSQL checks EXECUTE on a trigger function at `CREATE TRIGGER`, not when
+the trigger fires. For them `revoke` with no matching `grant` is the correct
+end state. The type is read from the whole migrations directory. When the
+declaration is not in that directory the type is unknown and the finding stays.
+
+**A finding already repaired by a later migration is shown in its own section
+and no longer counted.** It is kept out of the snapshot as well, so `diff`
+cannot count it as new.
+
+Exit codes changed with this release, which is why it is 0.2.0 rather than
+0.1.1.

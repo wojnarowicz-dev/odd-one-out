@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { t } from './lang.mjs';
 import { makeFlag } from './args.mjs';
-import { readSource, reportNonUtf8, nonUtf8Files } from './input.mjs';
+import { readSource, reportReadIssues, unreadCount } from './input.mjs';
 import { summaryOf, exitCodeFor } from './summary.mjs';
 
 const argv = process.argv.slice(2);
@@ -565,7 +565,7 @@ toPrint.slice(0, TOP).forEach((f, i) => {
 // does see all of it for the first time.
 const summary = summaryOf({
   actionable: snapFindings.length,
-  unreadable: nonUtf8Files().length,
+  unreadable: unreadCount(),
 });
 console.log('');
 console.log(t('summaryLine', summary.actionable, summary.explained,
@@ -585,4 +585,4 @@ resultExit(exitCodeFor(summary, {
 
 // One sentence if any source was not valid UTF-8. Printed last, so it is the
 // line left on screen rather than something scrolled past.
-reportNonUtf8(rel);
+reportReadIssues(rel);
