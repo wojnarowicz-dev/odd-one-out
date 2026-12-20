@@ -1,15 +1,18 @@
 {
   "name": "odd-one-out",
-  "version": "0.1.0",
-  "description": "Finds places that deviate from the convention of the project itself: N times this way, once differently. Java, pom.xml, SQL migrations, JavaScript/TypeScript.",
+  "version": "0.5.0",
+  "description": "Finds places that deviate from the convention of the project itself: N times this way, once differently. Java, JavaScript, TypeScript, Maven pom.xml, SQL migrations on Supabase.",
   "author": {
-    "name": "jwwoj"
+    "name": "wojnarowicz-dev"
   },
+  "skills": "./skills/odd-one-out",
   "keywords": [
     "static-analysis",
     "code-review",
     "convention",
     "java",
+    "javascript",
+    "typescript",
     "sql",
     "maven"
   ]
