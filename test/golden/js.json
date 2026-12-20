@@ -17,9 +17,9 @@
   },
   "findings": [
     {
-      "id": "efc00de1e80c",
+      "id": "0eaa61965abc",
       "detector": "js",
-      "rule": "sierota",
+      "rule": "orphan",
       "file": "page.html",
       "anchor": "resetPanelState",
       "line": 15,

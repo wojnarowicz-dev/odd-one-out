@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="560" viewBox="0 0 920 560" role="img" aria-labelledby="title desc">
+  <title id="title">odd-one-out js . catching persistDraft</title>
+  <desc id="desc">Dark terminal showing npx odd-one-out js . reporting persistDraft as a leftover call on index.html line 21.</desc>
+  <rect width="920" height="560" fill="#0d1117"/>
+  <rect x="24" y="24" width="872" height="512" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+  <rect x="24" y="24" width="872" height="40" rx="12" fill="#161b22"/>
+  <rect x="24" y="52" width="872" height="12" fill="#161b22"/>
+  <circle cx="48" cy="44" r="6" fill="#ff5f56"/>
+  <circle cx="68" cy="44" r="6" fill="#ffbd2e"/>
+  <circle cx="88" cy="44" r="6" fill="#27c93f"/>
+  <text x="460" y="49" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12">odd-one-out — js</text>
+  <g fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13">
+    <text x="48" y="92"><tspan fill="#3fb950">$</tspan><tspan fill="#e6edf3"> npx odd-one-out js .</tspan></text>
+    <text x="48" y="118" fill="#8b949e"># odd-one-out / js: a name called like a function, defined nowhere</text>
+    <text x="48" y="138" fill="#8b949e">root=.</text>
+    <text x="48" y="158" fill="#8b949e">pages with inline scripts=1  inline blocks=1  script files=1</text>
+    <text x="48" y="178" fill="#8b949e">rule=orphan  exclusions=12 (defaults)</text>
+    <text x="48" y="198" fill="#f0883e">ORPHANS=1</text>
+    <text x="48" y="230" fill="#58a6ff">## [1] persistDraft  —  index.html:21</text>
+    <text x="48" y="258" fill="#e6edf3">   WHAT IS INCONSISTENT</text>
+    <text x="48" y="278" fill="#c9d1d9">     Called like a function (1x on this page), but the page does not know it:</text>
+    <text x="48" y="298" fill="#c9d1d9">     no definition in its inline scripts, none of the loaded &lt;script src&gt; files exposes it,</text>
+    <text x="48" y="318" fill="#c9d1d9">     and it is not a built-in.</text>
+    <text x="48" y="338" fill="#c9d1d9">     The page defines 3 other names and those are all recognised.</text>
+    <text x="48" y="366" fill="#e6edf3">   READY-MADE FIX (not applied)</text>
+    <text x="48" y="386" fill="#c9d1d9">     Remove the call or restore the definition. If it is a leftover from a removed</text>
+    <text x="48" y="406" fill="#c9d1d9">     function — delete line index.html:21.</text>
+    <text x="48" y="426" fill="#8b949e">     If this is deliberate, add next to it:  // odd-one-out: ok — reason</text>
+    <text x="48" y="462" fill="#8b949e">summary: actionable=1  explained=0  notApplicable=0  unreachable=0</text>
+    <text x="48" y="498"><tspan fill="#3fb950">$</tspan><tspan fill="#8b949e"> █</tspan></text>
+  </g>
+</svg>

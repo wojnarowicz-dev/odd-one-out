@@ -18,7 +18,7 @@
 // project.
 import fs from 'node:fs';
 import path from 'node:path';
-import { t } from './lang.mjs';
+import { t, language } from './lang.mjs';
 import { makeFlag } from './args.mjs';
 import { readSource, reportReadIssues, unreadCount } from './input.mjs';
 import { summaryOf, exitCodeFor } from './summary.mjs';
@@ -30,7 +30,15 @@ const argv = process.argv.slice(2);
 const ROOT = argv[0];
 const flag = makeFlag(argv);
 const TOP = +flag('top', 20);
-const RULE = String(flag('rule', 'sierota'));
+// Printed label follows the message language. `sierota` remains accepted so
+// older command lines and the Polish default keep working. The snapshot stores
+// the canonical id `orphan`, independent of --lang, so a fingerprint does not
+// change when only the labels change.
+const RULE_DEFAULT = language === 'pl' ? 'sierota' : 'orphan';
+const RULE = String(flag('rule', RULE_DEFAULT));
+// --rule only reprints the header. Finding identity stays `orphan`, the same
+// way it stayed `sierota` before the English label existed.
+const RULE_ID = 'orphan';
 
 const { loadConfig } = await import('./config.mjs');
 const cfg = loadConfig(argv, ROOT);
@@ -249,7 +257,7 @@ const w = prepare(argv, {
   detector: 'js', root: ROOT, args: argv.slice(1), cfg,
   counts: { pages: pagesScanned, inlineBlocks, scriptFiles: sources.script.length, orphans: findings.length },
   findings: findings.map(z => ({
-    rule: 'sierota',
+    rule: RULE_ID,
     file: z.file,
     anchor: z.name,
     line: z.line,

@@ -39,6 +39,10 @@ export function help(COMMANDS, code = 0) {
   // "command not found" and had to guess `npx` unaided.
   w(t('helpStart'));
   w(t('helpHowToRun'));
+  w(t('helpStartJs'));
+  w('       npx odd-one-out js .');
+  w(t('helpStartJava'));
+  w('       npx odd-one-out java ./src/main/java');
   w(t('helpStart1'));
   w('       npx odd-one-out java ./src/main/java --json .odd-one-out/java.json');
   w(t('helpStart2'));
@@ -46,7 +50,7 @@ export function help(COMMANDS, code = 0) {
   w(t('helpStart3'));
   w('');
   w(t('helpExamples'));
-  w('  npx odd-one-out js    ./src/web');
+  w('  npx odd-one-out js    .');
   w('  npx odd-one-out sql   ./supabase/migrations');
   w('  npx odd-one-out deps  ./src/main/java');
   w('  npx odd-one-out pom   --pom ./pom.xml --tree ./deptree.txt');
