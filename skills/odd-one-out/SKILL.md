@@ -1,9 +1,9 @@
 ---
 name: odd-one-out
-description: Use during code review, an audit, a pre-release check, after adding similar call sites, SQL GRANT/REVOKE migrations, or pom.xml edits, and when asked whether anything stands out, was forgotten, or is inconsistent. Finds convention deviations in this repository — N times this way, once differently — across Java, Maven pom.xml, SQL/Supabase migrations, and JavaScript/TypeScript pages (English rule=orphan).
+description: Use during code review, an audit, a pre-release check, after adding similar call sites, SQL GRANT/REVOKE migrations, or pom.xml edits, and when asked whether anything stands out, was forgotten, or is inconsistent. Finds convention deviations in this repository — N times this way, once differently — across Java, Maven pom.xml, SQL/Supabase migrations, and JavaScript/TypeScript pages.
 ---
 
-# odd-one-out 0.5.0
+# odd-one-out
 
 Find places that break a convention this repository already keeps. Never edit
 files. Return a paste-ready fix. The tool needs a population to compare against;
@@ -44,8 +44,9 @@ mvn -o -B dependency:tree > deptree.txt
 npx odd-one-out pom --pom pom.xml --tree deptree.txt
 ```
 
-The tree must match the same `pom.xml` revision and profile set. If Maven cannot
-run, skip `pom`.
+The tree must match the same `pom.xml` revision and profile set. `mvn -P X`
+disables `activeByDefault` profiles; a mismatched profile list produces false
+findings. If Maven cannot run, skip `pom`.
 
 ## SARIF
 
@@ -83,8 +84,19 @@ Tool: `odd_one_out_scan` with `detector` (`js`, `java`, `sql`, or `deps`) and
 
 ## Reading findings
 
-`odd=1` with high `sup` is the strongest signal. Do not present `MIGRATION`,
-`TOO_LITTLE`, or `TO_CHECK` as bugs. An empty result is valid.
+```
+## [2] setOnReady -> setOnError   sup=8/10 conf=80% odd=2
+```
+
+- `sup=8/10` — 10 sites call `setOnReady`, 8 of them also call `setOnError`.
+- `conf=80%` — the strength of the convention.
+- `odd=2` — how many sites deviate. `odd=1` with a high `sup` is the strongest signal.
+- `Type#method` — the receiver type; `?` means the type could not be resolved.
+
+Only `DIVERGENCE` is a finding. Do not present `MIGRATION`, `TOO_LITTLE`, or
+`TO_CHECK` as bugs. An empty result is valid. The `pom` detector splits **DEAD**
+(absent from the tree and declared nowhere) versus **TO_CHECK** (absent from the
+tree but declared — usually a mismatched tree revision).
 
 Mute a deliberate finding with a comment on the line or the line above:
 
@@ -92,8 +104,16 @@ Mute a deliberate finding with a comment on the line or the line above:
 // odd-one-out: ok — reason
 ```
 
-For review, narrow `java` with `--only` and prefer `--scope file`. Leave
-`--aliases` and `--age` off.
+A mute does not remove the site from the population; it only disappears from the
+report. `.odd-one-out.json` (keyed by `unitId`) is for bulk mutes.
+
+For review, always narrow `java` with `--only` to the family the user cares
+about: unfiltered discovery fills the top of the ranking with mechanical
+co-occurrences. Prefer `--scope file`. Leave `--aliases` and `--age` off.
+
+Filter duplicates: the same site can surface under several rules. Mind the
+receiver: a name-based rule can put two different types with similarly named
+methods into one rule.
 
 Merge several snapshots with `rank`. The score is ordinal, not a probability.
 Do not apply fixes automatically.

@@ -4,6 +4,9 @@
 # id-token: write so GitHub can mint a short-lived identity token, and
 # npm >= 11.5.1 so the CLI can exchange that token for a publish.
 # Provenance is requested explicitly with --provenance.
+#
+# Do not pass registry-url to setup-node: without NODE_AUTH_TOKEN that
+# writes a placeholder _authToken and npm skips the OIDC exchange.
 
 name: Release
 
@@ -17,14 +20,16 @@ permissions:
 
 jobs:
   publish:
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          registry-url: 'https://registry.npmjs.org'
 
       - name: Ensure npm >= 11.5.1
         run: |
