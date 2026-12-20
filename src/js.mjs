@@ -36,7 +36,9 @@ const TOP = +flag('top', 20);
 // change when only the labels change.
 const RULE_DEFAULT = language === 'pl' ? 'sierota' : 'orphan';
 const RULE = String(flag('rule', RULE_DEFAULT));
-const RULE_ID = (RULE === 'sierota' || RULE === 'orphan') ? 'orphan' : RULE;
+// --rule only reprints the header. Finding identity stays `orphan`, the same
+// way it stayed `sierota` before the English label existed.
+const RULE_ID = 'orphan';
 
 const { loadConfig } = await import('./config.mjs');
 const cfg = loadConfig(argv, ROOT);

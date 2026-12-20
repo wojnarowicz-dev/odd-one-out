@@ -349,6 +349,17 @@ for (const [name, file] of PAGES) {
   if ((alias.status === 0 || alias.status === 1) && /^rule=sierota\b/m.test(alias.out))
     ok('przyklad', '--rule sierota nadal dziala po angielsku', 'alias przyjety');
   else fail('przyklad', '--rule sierota nadal dziala po angielsku', 'kod ' + alias.status);
+
+  const customJson = path.join(ROOT, '.odd-one-out', 'readme-check-js-rule.json');
+  fs.mkdirSync(path.dirname(customJson), { recursive: true });
+  const custom = run(['js', 'test/fixtures/js', '--config', CONFIG, '--lang', 'en',
+    '--rule', 'custom-label', '--json', customJson]);
+  let customRule = '';
+  try { customRule = JSON.parse(fs.readFileSync(customJson, 'utf8')).findings[0].rule; } catch { /* missing snapshot */ }
+  try { fs.unlinkSync(customJson); } catch { /* best effort */ }
+  if ((custom.status === 0 || custom.status === 1) && /^rule=custom-label\b/m.test(custom.out) && customRule === 'orphan')
+    ok('przyklad', '--rule zmienia tylko etykiete', 'snapshot nadal orphan');
+  else fail('przyklad', '--rule zmienia tylko etykiete', 'rule=' + customRule + ' kod ' + custom.status);
 }
 
 // Java nadal wypisuje ksztalt opisany w reference.md.
