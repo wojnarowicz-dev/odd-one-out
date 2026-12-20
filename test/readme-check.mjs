@@ -25,6 +25,14 @@ const ROOT = path.join(HERE, '..');
 const CLI = path.join(ROOT, 'bin', 'odd-one-out.mjs');
 const EN = path.join(ROOT, 'README.md');
 const PL = path.join(ROOT, 'README.pl.md');
+const REF_EN = path.join(ROOT, 'docs', 'reference.md');
+const REF_PL = path.join(ROOT, 'docs', 'reference.pl.md');
+const PAGES = [
+  ['EN', EN],
+  ['PL', PL],
+  ['REF-EN', REF_EN],
+  ['REF-PL', REF_PL],
+];
 const CONFIG = 'test/fixtures/golden.config.json';
 
 const INDENT = String.fromCharCode(10) + '           ';
@@ -101,7 +109,8 @@ for (const f of ['json', 'all', 'lang', 'config', 'update', 'accessors', 'wrappe
 
 const TOOL = /^(?:npx\s+odd-one-out|node\s+bin\/odd-one-out\.mjs|odd-one-out)\b/;
 const commands = new Map();          // komenda -> [pliki]
-for (const [file, text] of [['EN', read(EN)], ['PL', read(PL)]]) {
+for (const [file, page] of PAGES) {
+  const text = read(page);
   for (const blok of blokiKodu(text)) {
     for (const l of blok) {
       const s = l.trim();
@@ -237,7 +246,7 @@ for (const [k, gdzie] of commands) {
 
 // Kody wyjscia opisane w README wobec tego, co zwraca proces.
 {
-  const documented = /exit code|Kod wyjscia|Kod wyjścia/i.test(read(EN));
+  const documented = /exit codes?|Kod wyjscia|Kod wyjścia|Kody wyjścia/i.test(read(EN) + '\n' + read(REF_EN));
   const noFindings = run(['java', 'test/fixtures/java', '--config', CONFIG, '--only', 'nic-takiego']);
   const withFindings = run(['java', 'test/fixtures/java', '--config', CONFIG]);
   const badPath = run(['java', 'nie-ma-takiego-katalogu']);
@@ -278,7 +287,7 @@ const UNVERIFIABLE = [
 for (const [co, reason] of UNVERIFIABLE) unverifiable('liczby', co, reason);
 
 // ---------------------------------------------------------------- 3. odnosniki
-for (const [name, file] of [['EN', EN], ['PL', PL]]) {
+for (const [name, file] of PAGES) {
   const text = read(file);
   const linki = [...text.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)]
     .map(m => m[2]).filter(u => !/^https?:|^#|^mailto:/.test(u));
@@ -289,62 +298,89 @@ for (const [name, file] of [['EN', EN], ['PL', PL]]) {
 }
 
 // ---------------------------------------------------------------- 4. przyklad
-// README pokazuje przykladowe zgloszenie. Format wyjscia zmienia sie najczesciej
-// i najciszej ze wszystkiego, wiec sprawdzamy go PRZEBIEGIEM, nie oczami.
+// README pokazuje przykladowe zgloszenie JS. Format wyjscia zmienia sie
+// najczesciej i najciszej ze wszystkiego, wiec sprawdzamy go PRZEBIEGIEM.
 {
-  const output = run(['java', 'test/fixtures/java', '--config', CONFIG, '--lang', 'en']).out;
+  const output = run(['js', 'test/fixtures/js', '--config', CONFIG, '--lang', 'en']).out;
   const required = [
-    [/^## \[\d+\] .+ -> .+\s+sup=\d+\/\d+ conf=\d+% odd=\d+/m, 'naglowek reguly sup/conf/odd'],
+    [/^## \[\d+\] \S+\s+—\s+\S+:\d+/m, 'naglowek zgloszenia js'],
     [/^ {3}WHAT IS INCONSISTENT$/m, 'sekcja WHAT IS INCONSISTENT'],
-    [/^ {3}HOW IT IS DONE ELSEWHERE$/m, 'sekcja HOW IT IS DONE ELSEWHERE'],
     [/^ {3}READY-MADE FIX \(not applied\)$/m, 'sekcja READY-MADE FIX'],
-    [/^\s+\+ \w+\.\w+\(/m, 'linia poprawki zaczynajaca sie od +'],
+    [/Called like a function/m, 'tresc WHAT IS INCONSISTENT dla js'],
   ];
   for (const [re, opis] of required) {
     if (re.test(output)) ok('przyklad', opis, 'wypisane przez narzedzie');
     else fail('przyklad', opis, 'README to pokazuje, narzedzie tego nie wypisuje');
   }
-  // kolejnosc sekcji
-  const order = ['WHAT IS INCONSISTENT', 'HOW IT IS DONE ELSEWHERE', 'READY-MADE FIX']
+  const order = ['WHAT IS INCONSISTENT', 'READY-MADE FIX']
     .map(s => output.indexOf(s));
-  if (order.every(i => i >= 0) && order[0] < order[1] && order[1] < order[2])
-    ok('przyklad', 'kolejnosc trzech sekcji', 'jak w README');
-  else fail('przyklad', 'kolejnosc trzech sekcji', 'inna niz w README');
+  if (order.every(i => i >= 0) && order[0] < order[1])
+    ok('przyklad', 'kolejnosc sekcji js', 'jak w README');
+  else fail('przyklad', 'kolejnosc sekcji js', 'inna niz w README');
 
-  // czy README pokazuje ten sam ksztalt naglowka
-  const wReadme = read(EN).match(/^## \[\d+\] .+ sup=\d+\/\d+ conf=\d+% odd=\d+/m);
+  const wReadme = read(EN).match(/^## \[\d+\] \S+\s+—\s+\S+:\d+/m);
   if (wReadme) ok('przyklad', 'README pokazuje ten ksztalt naglowka', wReadme[0].slice(0, 52) + '...');
   else fail('przyklad', 'README pokazuje ten ksztalt naglowka', 'nie znalazlem go w README');
+
+  if (/persistDraft/.test(read(EN)) && /index\.html:21/.test(read(EN)))
+    ok('przyklad', 'README pokazuje zgloszenie persistDraft', 'index.html:21');
+  else fail('przyklad', 'README pokazuje zgloszenie persistDraft', 'brak persistDraft / index.html:21');
+
+  if (fs.existsSync(path.join(ROOT, 'docs', 'demo.svg')))
+    ok('przyklad', 'docs/demo.svg istnieje', 'osadzony w README');
+  else fail('przyklad', 'docs/demo.svg istnieje', 'README osadza demo, pliku nie ma');
+}
+
+// Java nadal wypisuje ksztalt opisany w reference.md.
+{
+  const output = run(['java', 'test/fixtures/java', '--config', CONFIG, '--lang', 'en']).out;
+  const required = [
+    [/^## \[\d+\] .+ -> .+\s+sup=\d+\/\d+ conf=\d+% odd=\d+/m, 'naglowek reguly java sup/conf/odd'],
+    [/^ {3}HOW IT IS DONE ELSEWHERE$/m, 'sekcja HOW IT IS DONE ELSEWHERE'],
+    [/^\s+\+ \w+\.\w+\(/m, 'linia poprawki zaczynajaca sie od +'],
+  ];
+  for (const [re, opis] of required) {
+    if (re.test(output)) ok('przyklad', opis, 'wypisane przez narzedzie');
+    else fail('przyklad', opis, 'reference to pokazuje, narzedzie tego nie wypisuje');
+  }
+  const wRef = read(REF_EN).match(/^## \[\d+\] .+ sup=\d+\/\d+ conf=\d+% odd=\d+/m);
+  if (wRef) ok('przyklad', 'reference pokazuje ksztalt naglowka java', wRef[0].slice(0, 52) + '...');
+  else fail('przyklad', 'reference pokazuje ksztalt naglowka java', 'nie znalazlem go w docs/reference.md');
 }
 
 // ---------------------------------------------------------------- 5. jezyki
-{
-  const te = tabele(read(EN)), tp = tabele(read(PL));
+function compareTables(label, enText, plText) {
+  const te = tabele(enText), tp = tabele(plText);
   if (te.length !== tp.length) {
-    fail('jezyki', 'liczba tabel', 'EN ' + te.length + ', PL ' + tp.length);
-  } else {
-    let matching = 0;
-    for (let i = 0; i < te.length; i++) {
-      const ke = te[i].map(cells), kp = tp[i].map(cells);
-      if (ke[0].length !== kp[0].length) {
-        fail('jezyki', 'tabela ' + (i + 1), 'rozna liczba kolumn: EN ' + ke[0].length + ', PL ' + kp[0].length);
-        continue;
-      }
-      if (ke.length !== kp.length) {
-        fail('jezyki', 'tabela ' + (i + 1), 'rozna liczba wierszy: EN ' + ke.length + ', PL ' + kp.length);
-        continue;
-      }
-      const rozne = [];
-      for (let w = 0; w < ke.length; w++)
-        for (let c = 0; c < ke[w].length; c++) {
-          const a = numbersIn(ke[w][c]).join(','), b = numbersIn(kp[w][c]).join(',');
-          if (a !== b) rozne.push('w' + (w + 1) + 'k' + (c + 1) + ': EN[' + a + '] PL[' + b + ']');
-        }
-      if (rozne.length) fail('jezyki', 'tabela ' + (i + 1), rozne.slice(0, 3).join('  '));
-      else matching++;
-    }
-    if (matching) ok('jezyki', 'tabele o zgodnych liczbach', matching + ' z ' + te.length);
+    fail('jezyki', label + ' liczba tabel', 'EN ' + te.length + ', PL ' + tp.length);
+    return;
   }
+  let matching = 0;
+  for (let i = 0; i < te.length; i++) {
+    const ke = te[i].map(cells), kp = tp[i].map(cells);
+    if (ke[0].length !== kp[0].length) {
+      fail('jezyki', label + ' tabela ' + (i + 1), 'rozna liczba kolumn: EN ' + ke[0].length + ', PL ' + kp[0].length);
+      continue;
+    }
+    if (ke.length !== kp.length) {
+      fail('jezyki', label + ' tabela ' + (i + 1), 'rozna liczba wierszy: EN ' + ke.length + ', PL ' + kp.length);
+      continue;
+    }
+    const rozne = [];
+    for (let w = 0; w < ke.length; w++)
+      for (let c = 0; c < ke[w].length; c++) {
+        const a = numbersIn(ke[w][c]).join(','), b = numbersIn(kp[w][c]).join(',');
+        if (a !== b) rozne.push('w' + (w + 1) + 'k' + (c + 1) + ': EN[' + a + '] PL[' + b + ']');
+      }
+    if (rozne.length) fail('jezyki', label + ' tabela ' + (i + 1), rozne.slice(0, 3).join('  '));
+    else matching++;
+  }
+  if (matching) ok('jezyki', label + ' tabele o zgodnych liczbach', matching + ' z ' + te.length);
+}
+
+{
+  compareTables('README', read(EN), read(PL));
+  compareTables('reference', read(REF_EN), read(REF_PL));
 }
 
 // ---------------------------------------------------------------- 5b. proza
@@ -378,28 +414,33 @@ function numbersOfSection(body) {
   return (t.match(/\d+(?:\.\d+)?/g) || []).sort();
 }
 
-{
-  const re = sections(read(EN)), rp = sections(read(PL));
+function compareSections(label, enText, plText) {
+  const re = sections(enText), rp = sections(plText);
   if (re.length !== rp.length) {
-    fail('jezyki', 'liczba rozdzialow', 'EN ' + re.length + ', PL ' + rp.length);
-  } else {
-    let matching = 0;
-    for (let k = 0; k < re.length; k++) {
-      const a = numbersOfSection(re[k].body), b = numbersOfSection(rp[k].body);
-      if (a.join(',') === b.join(',')) { matching++; continue; }
-      const remaining = b.slice();
-      const onlyEN = a.filter(x => {
-        const m = remaining.indexOf(x);
-        if (m < 0) return true;
-        remaining.splice(m, 1);
-        return false;
-      });
-      fail('jezyki', 'rozdzial ' + (k + 1) + ': ' + re[k].tytul.replace(/^#+ /, '').slice(0, 42),
-        (onlyEN.length ? 'tylko EN: ' + onlyEN.join(', ') + '   ' : '') +
-        (remaining.length ? 'tylko PL: ' + remaining.join(', ') : ''));
-    }
-    if (matching) ok('jezyki', 'rozdzialy o zgodnych liczbach', matching + ' z ' + re.length);
+    fail('jezyki', label + ' liczba rozdzialow', 'EN ' + re.length + ', PL ' + rp.length);
+    return;
   }
+  let matching = 0;
+  for (let k = 0; k < re.length; k++) {
+    const a = numbersOfSection(re[k].body), b = numbersOfSection(rp[k].body);
+    if (a.join(',') === b.join(',')) { matching++; continue; }
+    const remaining = b.slice();
+    const onlyEN = a.filter(x => {
+      const m = remaining.indexOf(x);
+      if (m < 0) return true;
+      remaining.splice(m, 1);
+      return false;
+    });
+    fail('jezyki', label + ' rozdzial ' + (k + 1) + ': ' + re[k].tytul.replace(/^#+ /, '').slice(0, 42),
+      (onlyEN.length ? 'tylko EN: ' + onlyEN.join(', ') + '   ' : '') +
+      (remaining.length ? 'tylko PL: ' + remaining.join(', ') : ''));
+  }
+  if (matching) ok('jezyki', label + ' rozdzialy o zgodnych liczbach', matching + ' z ' + re.length);
+}
+
+{
+  compareSections('README', read(EN), read(PL));
+  compareSections('reference', read(REF_EN), read(REF_PL));
 }
 
 // ---------------------------------------------------------------- raport

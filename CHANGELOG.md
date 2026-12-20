@@ -5,6 +5,11 @@ All notable changes to this project are recorded here. The format follows
 
 ## Unreleased
 
+* README is a short landing page: one-sentence problem, CI/npm/MIT badges,
+  `npx odd-one-out js .`, a dark-terminal demo, the matching JS finding, the
+  GitHub Action, and the MCP snippet. The full manual moved to
+  `docs/reference.md` and `docs/reference.pl.md`.
+* The help screen shows the JS/TS one-liner next to the Java scan.
 * README opens with the one-line run, a real finding, a GitHub Actions snippet,
   and the exit-code table. Release notes live in this file.
 * CI runs `npm test` on Node 18, 20 and 22, on Ubuntu and Windows.

@@ -121,6 +121,8 @@ const S = {
     en: '  stab=1 (4/4 subsets, 4/4 cumulative) — the pattern held in every slice of the project, so it is not an artefact of one corner of it.',
     pl: '  stab=1 (4/4 subsets, 4/4 cumulative) — wzorzec trzymal sie w kazdym wycinku projektu, wiec nie jest artefaktem jednego jego zakatka.',
   },
+  'helpStartJs': { en: '  JavaScript / TypeScript:', pl: '  JavaScript / TypeScript:' },
+  'helpStartJava': { en: '  Java:', pl: '  Java:' },
   'helpStart1': { en: '  1. Scan and save the run:', pl: '  1. Przeskanuj i zapisz przebieg:' },
   'helpStart2': { en: '  2. Read the merged, ranked list (this is the readable output):', pl: '  2. Przeczytaj scalona liste w kolejnosci sily dowodu (to czytelne wyjscie):' },
   'helpStart3': { en: '  3. Run it again later — it will show only what is NEW since last time.', pl: '  3. Uruchom pozniej ponownie — pokaze tylko to, co NOWE od ostatniego razu.' },
