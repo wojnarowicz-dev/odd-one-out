@@ -93,6 +93,7 @@ const S = {
   'unknownFormat': { en: 'Unknown --format value: {0} (supported: {1})', pl: 'Nieznana wartosc opcji: {0} (obslugiwane: {1})' },
   'sarifWriteError': { en: 'Failed to write SARIF file "{0}": {1}', pl: 'Nie udalo sie zapisac pliku SARIF "{0}": {1}' },
   'snapshotReadError': { en: 'Failed to read snapshot "{0}": {1}', pl: 'Nie udalo sie odczytac zapisu "{0}": {1}' },
+  'snapshotStaleError': { en: 'Detector did not write a fresh snapshot to "{0}".', pl: 'Detektor nie zapisal swiezego zapisu w "{0}".' },
   'detectorSignalError': { en: 'Detector terminated by signal {0}', pl: 'Detektor zakonczyl sie sygnalem {0}' },
   'helpFormatSec': { en: 'OUTPUT & INTEGRATIONS', pl: 'WYJSCIE I INTEGRACJE' },
   'helpFormatOpt': { en: 'output format on standard output (default: text)', pl: 'wybor postaci wyjscia (domyslnie postac tekstowa)' },

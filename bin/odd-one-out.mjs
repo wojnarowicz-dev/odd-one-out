@@ -161,7 +161,7 @@ if (format !== 'text' && format !== 'json' && format !== 'sarif') {
 }
 
 if (format === 'sarif' || format === 'json' || sarifFile) {
-  const { buildSarif } = await import(pathToFileURL(path.join(SRC, 'sarif.mjs')).href);
+  const { buildSarif, notesFromDetectorStdout } = await import(pathToFileURL(path.join(SRC, 'sarif.mjs')).href);
   const cleaned = [];
   let userJson = null;
   for (let i = 0; i < rest.length; i++) {
@@ -170,10 +170,20 @@ if (format === 'sarif' || format === 'json' || sarifFile) {
     cleaned.push(rest[i]);
   }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ooo-fmt-'));
+  const snapPath = userJson ? path.resolve(userJson) : path.join(tmpDir, 'snap.json');
+  let before = null;
+  try {
+    if (fs.existsSync(snapPath) && fs.statSync(snapPath).isFile()) {
+      const st = fs.statSync(snapPath);
+      before = { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino };
+    }
+  } catch { before = null; }
+
   let child;
   let snap = null;
+  let readError = null;
+  let stale = false;
   try {
-    const snapPath = userJson ? path.resolve(userJson) : path.join(tmpDir, 'snap.json');
     child = spawnSync(process.execPath, [path.join(SRC, COMMANDS[cmd].module), ...cleaned, '--json', snapPath], {
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
@@ -181,15 +191,29 @@ if (format === 'sarif' || format === 'json' || sarifFile) {
     if (!child.error && !child.signal && child.status !== 2) {
       try {
         if (fs.existsSync(snapPath) && fs.statSync(snapPath).isFile()) {
-          snap = JSON.parse(fs.readFileSync(snapPath, 'utf8'));
+          const st = fs.statSync(snapPath);
+          if (before && st.mtimeMs === before.mtimeMs && st.size === before.size && st.ino === before.ino) {
+            stale = true;
+          } else {
+            snap = JSON.parse(fs.readFileSync(snapPath, 'utf8'));
+          }
         }
       } catch (readErr) {
-        console.error(t('snapshotReadError', snapPath, readErr && readErr.message ? readErr.message : String(readErr)));
-        process.exit(2);
+        readError = readErr;
       }
     }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  if (readError) {
+    console.error(t('snapshotReadError', snapPath, readError && readError.message ? readError.message : String(readError)));
+    process.exit(2);
+  }
+  if (stale) {
+    if (child && child.stderr) process.stderr.write(child.stderr);
+    console.error(t('snapshotStaleError', snapPath));
+    process.exit(2);
   }
 
   if (child.error || child.signal || child.status === 2 || !snap) {
@@ -200,7 +224,11 @@ if (format === 'sarif' || format === 'json' || sarifFile) {
     process.exit(child.status === 2 || child.error || child.signal || !snap ? 2 : child.status);
   }
 
-  const sarifDoc = (format === 'sarif' || sarifFile) ? buildSarif(snap, { baseDir: process.cwd() }) : null;
+  if (child.stderr) process.stderr.write(child.stderr);
+
+  const sarifDoc = (format === 'sarif' || sarifFile)
+    ? buildSarif(snap, { baseDir: process.cwd(), notifications: notesFromDetectorStdout(child.stdout) })
+    : null;
   if (sarifFile && sarifDoc) {
     try {
       fs.mkdirSync(path.dirname(path.resolve(sarifFile)), { recursive: true });
@@ -215,6 +243,13 @@ if (format === 'sarif' || format === 'json' || sarifFile) {
     out = JSON.stringify(sarifDoc, null, 2) + '\n';
   } else if (format === 'json') {
     out = JSON.stringify(snap, null, 2) + '\n';
+  } else if (!userJson) {
+    // Injected --json would add a saved-run line for a temp file that is already gone.
+    const textRun = spawnSync(process.execPath, [path.join(SRC, COMMANDS[cmd].module), ...cleaned], {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    out = textRun.stdout || '';
   } else {
     out = child.stdout || '';
   }

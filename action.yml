@@ -60,6 +60,7 @@ runs:
 
         ARGS=("$INPUT_DETECTOR" "$INPUT_PATH" "--lang" "en" "--format" "$INPUT_FORMAT")
         if [ -n "$INPUT_SARIF_FILE" ]; then
+          rm -f "$INPUT_SARIF_FILE"
           ARGS+=("--sarif" "$INPUT_SARIF_FILE")
         fi
 

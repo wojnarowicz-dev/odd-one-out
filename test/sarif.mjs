@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { buildSarif, SARIF_SCHEMA } from '../src/sarif.mjs';
 
@@ -98,4 +98,135 @@ console.log('odd-one-out — SARIF 2.1.0 tests');
   assert.match(helpOut.stdout, /--sarif/);
   assert.match(helpOut.stdout, /--mcp/);
   console.log('  PASS  --help documents --format, --sarif, and --mcp');
+}
+
+// POM findings must point at the POM file, not root/file joined as a directory.
+{
+  const r = spawnSync(process.execPath, [CLI, 'pom', '--pom', 'test/fixtures/pom/pom.xml', '--tree', 'test/fixtures/pom/deptree.txt', '--config', path.join(HERE, 'fixtures', 'golden.config.json'), '--lang', 'en', '--format', 'sarif'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+  assert.ok(r.status === 0 || r.status === 1, 'unexpected pom sarif exit ' + r.status + ': ' + r.stderr);
+  const doc = JSON.parse(r.stdout);
+  const uri = doc.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri;
+  assert.equal(uri, 'test/fixtures/pom/pom.xml');
+  console.log('  PASS  pom --format sarif uses the POM file path');
+}
+
+// Successful formatted runs must still surface detector stderr warnings.
+{
+  const badCfg = path.join(os.tmpdir(), 'ooo-bad-config-' + process.pid + '.json');
+  fs.writeFileSync(badCfg, '{not json', 'utf8');
+  try {
+    const r = spawnSync(process.execPath, [CLI, 'sql', SQL_FIXTURE, '--config', badCfg, '--lang', 'en', '--format', 'sarif'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      timeout: 30000,
+    });
+    assert.ok(r.status === 0 || r.status === 1, 'unexpected exit ' + r.status);
+    assert.match(r.stderr, /Could not read/);
+    JSON.parse(r.stdout);
+    console.log('  PASS  --format sarif replays detector stderr warnings');
+  } finally {
+    fs.rmSync(badCfg, { force: true });
+  }
+}
+
+// --sarif must not change the default text report.
+{
+  const plain = spawnSync(process.execPath, [CLI, 'sql', SQL_FIXTURE, '--config', path.join(HERE, 'fixtures', 'golden.config.json'), '--lang', 'en'], {
+    cwd: ROOT, encoding: 'utf8', timeout: 30000,
+  });
+  const sarifPath = path.join(os.tmpdir(), 'ooo-text-sarif-' + process.pid + '.sarif');
+  const withSarif = spawnSync(process.execPath, [CLI, 'sql', SQL_FIXTURE, '--config', path.join(HERE, 'fixtures', 'golden.config.json'), '--lang', 'en', '--sarif', sarifPath], {
+    cwd: ROOT, encoding: 'utf8', timeout: 30000,
+  });
+  try {
+    assert.equal(withSarif.stdout, plain.stdout);
+    assert.ok(!/ooo-fmt-/.test(withSarif.stdout), 'text output leaked a temp snapshot path');
+    const doc = JSON.parse(fs.readFileSync(sarifPath, 'utf8'));
+    assert.equal(doc.version, '2.1.0');
+    console.log('  PASS  --sarif keeps the plain text report unchanged');
+  } finally {
+    fs.rmSync(sarifPath, { force: true });
+  }
+}
+
+// Incomplete scans must leave a SARIF execution warning.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ooo-unread-'));
+  try {
+    for (const name of fs.readdirSync(SQL_FIXTURE)) {
+      fs.copyFileSync(path.join(SQL_FIXTURE, name), path.join(dir, name));
+    }
+    const locked = path.join(dir, 'locked.sql');
+    fs.writeFileSync(locked, 'select 1;\n', 'utf8');
+    if (process.platform === 'win32') {
+      const who = process.env.USERNAME || process.env.USER;
+      if (who) {
+        try { execFileSync('icacls', [locked, '/deny', who + ':(R)'], { stdio: 'ignore' }); } catch { /* skip below if still readable */ }
+      }
+    } else {
+      fs.chmodSync(locked, 0);
+    }
+    let blocked = false;
+    try { fs.readFileSync(locked); } catch { blocked = true; }
+    if (!blocked) {
+      console.log('  PASS  --format sarif records incomplete-scan warnings (skipped: file stayed readable)');
+    } else {
+      const r = spawnSync(process.execPath, [CLI, 'sql', dir, '--config', path.join(HERE, 'fixtures', 'golden.config.json'), '--lang', 'en', '--format', 'sarif'], {
+        cwd: ROOT, encoding: 'utf8', timeout: 30000,
+      });
+      const doc = JSON.parse(r.stdout);
+      const notes = (((doc.runs[0].invocations || [])[0] || {}).toolExecutionNotifications) || [];
+      assert.ok(notes.some((n) => /could not be read/.test(n.message.text)), 'SARIF omitted the unreadable-file warning: ' + JSON.stringify(notes));
+      console.log('  PASS  --format sarif records incomplete-scan warnings');
+    }
+  } finally {
+    const locked = path.join(dir, 'locked.sql');
+    try { fs.chmodSync(locked, 0o644); } catch { /* already gone */ }
+    if (process.platform === 'win32') {
+      const who = process.env.USERNAME || process.env.USER;
+      if (who) {
+        try { execFileSync('icacls', [locked, '/remove:d', who], { stdio: 'ignore' }); } catch { /* ignore */ }
+      }
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// A crashed detector must not reuse a previous --json snapshot, and a parse
+// failure must still delete the formatter temp directory.
+{
+  const detector = path.join(ROOT, 'src', 'sql.mjs');
+  const original = fs.readFileSync(detector);
+  const stalePath = path.join(os.tmpdir(), 'ooo-stale-' + process.pid + '.json');
+  const badPath = path.join(os.tmpdir(), 'ooo-bad-snap-' + process.pid + '.json');
+  fs.writeFileSync(stalePath, JSON.stringify({
+    version: 1, tool: 'odd-one-out', detector: 'sql', root: 'x',
+    findings: [{ id: 'stale', label: 'STALE FINDING' }],
+  }) + '\n');
+  fs.writeFileSync(badPath, 'not-json\n');
+  const beforeDirs = new Set(fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('ooo-fmt-')));
+  try {
+    fs.writeFileSync(detector, 'process.exit(1);\n');
+    const stale = spawnSync(process.execPath, [CLI, 'sql', SQL_FIXTURE, '--config', path.join(HERE, 'fixtures', 'golden.config.json'), '--lang', 'en', '--format', 'json', '--json', stalePath], {
+      cwd: ROOT, encoding: 'utf8', timeout: 15000,
+    });
+    assert.equal(stale.status, 2, 'stale snapshot must not be accepted, got ' + stale.status + ' stdout=' + stale.stdout);
+    assert.ok(!stale.stdout.includes('STALE FINDING'), 'reused stale snapshot');
+
+    const parsed = spawnSync(process.execPath, [CLI, 'sql', SQL_FIXTURE, '--lang', 'en', '--format', 'sarif', '--json', badPath], {
+      cwd: ROOT, encoding: 'utf8', timeout: 15000,
+    });
+    assert.equal(parsed.status, 2);
+    const leaked = fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('ooo-fmt-') && !beforeDirs.has(n));
+    assert.equal(leaked.length, 0, 'temp dir leaked: ' + leaked.join(', '));
+    console.log('  PASS  crashed detector cannot reuse a stale snapshot or leak a temp dir');
+  } finally {
+    fs.writeFileSync(detector, original);
+    fs.rmSync(stalePath, { force: true });
+    fs.rmSync(badPath, { force: true });
+  }
 }

@@ -1297,7 +1297,7 @@ użytkownika. Pusty wynik jest poprawnym wynikiem.
 
 ## GitHub Actions + Code Scanning (SARIF)
 
-Run `odd-one-out` as a pull-request gate and upload SARIF 2.1.0 findings directly to GitHub Code Scanning:
+Uruchom `odd-one-out` jako bramke pull requesta i wyslij wyniki SARIF 2.1.0 prosto do GitHub Code Scanning:
 
 ```yaml
 name: Convention Deviation Audit
@@ -1325,7 +1325,7 @@ jobs:
           sarif_file: odd-one-out.sarif
 ```
 
-Generate SARIF 2.1.0 locally:
+Wygeneruj SARIF 2.1.0 lokalnie:
 
 ```bash
 npx odd-one-out js . --format sarif
@@ -1333,7 +1333,7 @@ npx odd-one-out js . --format sarif
 
 ## MCP Server (Claude Code / Cursor)
 
-`odd-one-out` includes a built-in stdio MCP server (`--mcp` or `mcp`) exposing `odd_one_out_scan` to AI coding agents:
+`odd-one-out` ma wbudowany serwer MCP na stdio (`--mcp` albo `mcp`), ktory udostepnia `odd_one_out_scan` agentom programistycznym:
 
 ```json
 {
