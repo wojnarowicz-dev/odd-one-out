@@ -5,8 +5,11 @@
 // dispatcher swaps argv and imports the right module — which keeps the
 // detectors runnable on their own (`node src/sql.mjs ...`) as well as through
 // this command.
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { t } from '../src/lang.mjs';
 import { valueOf, flagAll as allValues, firstPositional } from '../src/args.mjs';
 
@@ -63,6 +66,14 @@ const usage = (code = 0) => help(COMMANDS, code);
 
 const [cmd, ...rest] = process.argv.slice(2);
 
+if (cmd === '--mcp' || cmd === 'mcp') {
+  const { startMcpServer } = await import(pathToFileURL(path.join(SRC, 'mcp.mjs')).href);
+  await new Promise((resolve) => {
+    const rl = startMcpServer(process.stdin, process.stdout);
+    rl.on('close', resolve);
+  });
+  process.exit(0);
+}
 if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help') usage(0);
 if (cmd === '--version' || cmd === '-v') {
   const { createRequire } = await import('node:module');
@@ -81,7 +92,7 @@ if (rest.length === 0) {
 
 if (cmd === 'diff') {
   const { readSnapshot, printDiff } = await import(
-    new URL('file://' + path.join(SRC, 'snapshot.mjs').replace(/\\/g, '/')).href);
+    pathToFileURL(path.join(SRC, 'snapshot.mjs')).href);
   // --lang zjada nastepny token, tak samo jak --top w poleceniu rank
   const files = [];
   for (let i = 0; i < rest.length; i++) {
@@ -100,7 +111,7 @@ if (cmd === 'diff') {
 }
 
 if (cmd === 'rank') {
-  const mod = f => new URL('file://' + path.join(SRC, f).replace(/\\/g, '/')).href;
+  const mod = f => pathToFileURL(path.join(SRC, f)).href;
   const { readSnapshot } = await import(mod('snapshot.mjs'));
   const { printRanking } = await import(mod('rank.mjs'));
   // Flagi z wartością zjadają następny token — bez tego `--top 8` wstawia "8"
@@ -129,7 +140,7 @@ if (cmd === 'rank') {
 // Without it a non-existent path produces a raw ENOENT with a stack trace,
 // which looks like the tool crashed when in fact somebody mistyped a path.
 {
-  const mod = f => new URL('file://' + path.join(SRC, f).replace(/\\/g, '/')).href;
+  const mod = f => pathToFileURL(path.join(SRC, f)).href;
   const { requireDirectory, requireFile } = await import(mod('input.mjs'));
 
   if (cmd === 'pom') {
@@ -142,7 +153,77 @@ if (cmd === 'rank') {
   }
 }
 
+const format = String(valueOf(rest, 'format', 'text')).toLowerCase();
+const sarifFile = valueOf(rest, 'sarif');
+if (format !== 'text' && format !== 'json' && format !== 'sarif') {
+  console.error(t('unknownFormat', format, 'text, json, sarif'));
+  process.exit(2);
+}
+
+if (format === 'sarif' || format === 'json' || sarifFile) {
+  const { buildSarif } = await import(pathToFileURL(path.join(SRC, 'sarif.mjs')).href);
+  const cleaned = [];
+  let userJson = null;
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i] === '--format' || rest[i] === '--sarif') { i++; continue; }
+    if (rest[i] === '--json') { userJson = rest[i + 1]; i++; continue; }
+    cleaned.push(rest[i]);
+  }
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ooo-fmt-'));
+  let child;
+  let snap = null;
+  try {
+    const snapPath = userJson ? path.resolve(userJson) : path.join(tmpDir, 'snap.json');
+    child = spawnSync(process.execPath, [path.join(SRC, COMMANDS[cmd].module), ...cleaned, '--json', snapPath], {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    if (!child.error && !child.signal && child.status !== 2) {
+      try {
+        if (fs.existsSync(snapPath) && fs.statSync(snapPath).isFile()) {
+          snap = JSON.parse(fs.readFileSync(snapPath, 'utf8'));
+        }
+      } catch (readErr) {
+        console.error(t('snapshotReadError', snapPath, readErr && readErr.message ? readErr.message : String(readErr)));
+        process.exit(2);
+      }
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  if (child.error || child.signal || child.status === 2 || !snap) {
+    if (child.error) console.error(child.error.message);
+    else if (child.signal) console.error(t('detectorSignalError', child.signal));
+    else if (child.stderr) process.stderr.write(child.stderr);
+    else if (child.stdout) process.stderr.write(child.stdout);
+    process.exit(child.status === 2 || child.error || child.signal || !snap ? 2 : child.status);
+  }
+
+  const sarifDoc = (format === 'sarif' || sarifFile) ? buildSarif(snap, { baseDir: process.cwd() }) : null;
+  if (sarifFile && sarifDoc) {
+    try {
+      fs.mkdirSync(path.dirname(path.resolve(sarifFile)), { recursive: true });
+      fs.writeFileSync(path.resolve(sarifFile), JSON.stringify(sarifDoc, null, 2) + '\n', 'utf8');
+    } catch (writeErr) {
+      console.error(t('sarifWriteError', sarifFile, writeErr && writeErr.message ? writeErr.message : String(writeErr)));
+      process.exit(2);
+    }
+  }
+  let out = '';
+  if (format === 'sarif' && sarifDoc) {
+    out = JSON.stringify(sarifDoc, null, 2) + '\n';
+  } else if (format === 'json') {
+    out = JSON.stringify(snap, null, 2) + '\n';
+  } else {
+    out = child.stdout || '';
+  }
+  const exitCode = child.status ?? 0;
+  process.stdout.write(out, () => process.exit(exitCode));
+  await new Promise(() => {});
+}
+
 // The detectors read process.argv.slice(2) — we swap it so they behave as if
 // uruchomiono je bezpośrednio.
 process.argv = [process.argv[0], path.join(SRC, COMMANDS[cmd].module), ...rest];
-await import(new URL('file://' + path.join(SRC, COMMANDS[cmd].module).replace(/\\/g, '/')).href);
+await import(pathToFileURL(path.join(SRC, COMMANDS[cmd].module)).href);

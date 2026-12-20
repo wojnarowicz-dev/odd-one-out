@@ -34,7 +34,7 @@ export function fingerprint(f) {
 function stripSnapshotFlags(args) {
   const out = [];
   for (let i = 0; i < (args || []).length; i++) {
-    if (args[i] === '--json') { i++; continue; }
+    if (args[i] === '--json' || args[i] === '--format' || args[i] === '--sarif') { i++; continue; }
     out.push(args[i]);
   }
   return out;

@@ -1300,3 +1300,54 @@ presenting them as bugs is the fastest way to lose a user's trust.
   which is built on the import graph (in the author's web project none of the 85 `.js`
   files uses `import` or `require`).
 - Not tested on an account whose name contains non-ASCII characters.
+
+## GitHub Actions + Code Scanning (SARIF)
+
+Run `odd-one-out` as a pull-request gate and upload SARIF 2.1.0 findings directly to GitHub Code Scanning:
+
+```yaml
+name: Convention Deviation Audit
+on: [pull_request]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: wojnarowicz-dev/odd-one-out@master
+        with:
+          detector: js
+          path: src
+          format: sarif
+          sarif-file: odd-one-out.sarif
+          fail-on-findings: true
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: odd-one-out.sarif
+```
+
+Generate SARIF 2.1.0 locally:
+
+```bash
+npx odd-one-out js . --format sarif
+```
+
+## MCP Server (Claude Code / Cursor)
+
+`odd-one-out` includes a built-in stdio MCP server (`--mcp` or `mcp`) exposing `odd_one_out_scan` to AI coding agents:
+
+```json
+{
+  "mcpServers": {
+    "odd-one-out": {
+      "command": "npx",
+      "args": ["-y", "odd-one-out", "--mcp"]
+    }
+  }
+}
+```

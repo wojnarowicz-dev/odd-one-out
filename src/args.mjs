@@ -76,7 +76,7 @@ export const VALUE_FLAGS = new Set([
   'json', 'lang', 'config', 'only', 'top', 'scope', 'filter', 'types', 'aliases',
   'wrapper', 'rule', 'age', 'subsets',
   'minsup', 'minconf', 'maxviol', 'minvia', 'maxodd', 'minconv',
-  'pom', 'tree',
+  'pom', 'tree', 'format', 'sarif',
 ]);
 
 /**

@@ -1294,3 +1294,54 @@ użytkownika. Pusty wynik jest poprawnym wynikiem.
 - Skrypty przeglądarkowe komunikujące się przez `window` są poza zasięgiem
   `deps`, który stoi na grafie importów (w webowym projekcie autora żaden z 85
   plików `.js` nie używa `import` ani `require`).
+
+## GitHub Actions + Code Scanning (SARIF)
+
+Run `odd-one-out` as a pull-request gate and upload SARIF 2.1.0 findings directly to GitHub Code Scanning:
+
+```yaml
+name: Convention Deviation Audit
+on: [pull_request]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: wojnarowicz-dev/odd-one-out@master
+        with:
+          detector: js
+          path: src
+          format: sarif
+          sarif-file: odd-one-out.sarif
+          fail-on-findings: true
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: odd-one-out.sarif
+```
+
+Generate SARIF 2.1.0 locally:
+
+```bash
+npx odd-one-out js . --format sarif
+```
+
+## MCP Server (Claude Code / Cursor)
+
+`odd-one-out` includes a built-in stdio MCP server (`--mcp` or `mcp`) exposing `odd_one_out_scan` to AI coding agents:
+
+```json
+{
+  "mcpServers": {
+    "odd-one-out": {
+      "command": "npx",
+      "args": ["-y", "odd-one-out", "--mcp"]
+    }
+  }
+}
+```
