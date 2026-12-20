@@ -3,8 +3,12 @@
 All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 0.5.0 — 2026-12-20
 
+* English `js` runs print `rule=orphan`. `sierota` stays accepted as an alias
+  and remains the Polish default label. Snapshots store the canonical id
+  `orphan`, so a saved 0.4.0 `js` baseline reports those findings as NEW once.
+* Package version is 0.5.0.
 * README is a short landing page: one-sentence problem, CI/npm/MIT badges,
   `npx odd-one-out js .`, a dark-terminal demo, the matching JS finding, the
   GitHub Action, and the MCP snippet. The full manual moved to

@@ -14,7 +14,7 @@
     <text x="48" y="118" fill="#8b949e"># odd-one-out / js: a name called like a function, defined nowhere</text>
     <text x="48" y="138" fill="#8b949e">root=.</text>
     <text x="48" y="158" fill="#8b949e">pages with inline scripts=1  inline blocks=1  script files=1</text>
-    <text x="48" y="178" fill="#8b949e">rule=sierota  exclusions=12 (defaults)</text>
+    <text x="48" y="178" fill="#8b949e">rule=orphan  exclusions=12 (defaults)</text>
     <text x="48" y="198" fill="#f0883e">ORPHANS=1</text>
     <text x="48" y="230" fill="#58a6ff">## [1] persistDraft  —  index.html:21</text>
     <text x="48" y="258" fill="#e6edf3">   WHAT IS INCONSISTENT</text>

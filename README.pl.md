@@ -16,7 +16,7 @@ npx odd-one-out js .
 
 Czysty WASM, bez natywnego budowania. Node 18 albo nowszy. Java, JavaScript, TypeScript, Maven `pom.xml` i migracje SQL.
 
-![odd-one-out js . łapie persistDraft na stronie z notatkami](docs/demo.svg)
+![odd-one-out js . łapie persistDraft na stronie z notatkami](https://raw.githubusercontent.com/wojnarowicz-dev/odd-one-out/master/docs/demo.svg)
 
 Strona z notatkami definiuje `openEditor`, `closeEditor` i `saveNote`. Zostaje jedno wywołanie po usuniętej funkcji:
 
@@ -66,7 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: wojnarowicz-dev/odd-one-out@master
+      - uses: wojnarowicz-dev/odd-one-out@v0.5.0
         with:
           detector: js
           path: .

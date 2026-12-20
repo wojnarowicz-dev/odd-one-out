@@ -48,7 +48,7 @@ Two details that are easy to get wrong when editing these:
   and `readlines` does not contain `readalllines`. The same rule is why the
   detector cannot see `parsecheck.mjs` in this repo — see the comment in
   `src/deps.mjs`.
-* The `js` rule is `sierota` — a name CALLED but defined nowhere. It is not
+* The `js` rule is `orphan` (`sierota` in Polish output) — a name CALLED but defined nowhere. It is not
   "defined but never called". A function nobody calls is invisible to it.
 
 `golden.config.json` is here so the golden runs ignore ambient configuration.

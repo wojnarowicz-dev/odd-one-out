@@ -14,7 +14,7 @@ Pure WASM, no native build. Node 18 or newer. Java, JavaScript, TypeScript, Mave
 # odd-one-out / js: a name called like a function, defined nowhere
 root=.
 pages with inline scripts=1  inline blocks=1  script files=1
-rule=sierota  exclusions=12 (defaults)
+rule=orphan  exclusions=12 (defaults)
 ORPHANS=1
 
 ## [1] persistDraft  —  index.html:21

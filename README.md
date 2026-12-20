@@ -16,7 +16,7 @@ npx odd-one-out js .
 
 Pure WASM, no native build. Node 18 or newer. Java, JavaScript, TypeScript, Maven `pom.xml`, and SQL migrations.
 
-![odd-one-out js . catching persistDraft on a notes page](docs/demo.svg)
+![odd-one-out js . catching persistDraft on a notes page](https://raw.githubusercontent.com/wojnarowicz-dev/odd-one-out/master/docs/demo.svg)
 
 A notes page defines `openEditor`, `closeEditor`, and `saveNote`. One leftover call remains:
 
@@ -24,7 +24,7 @@ A notes page defines `openEditor`, `closeEditor`, and `saveNote`. One leftover c
 # odd-one-out / js: a name called like a function, defined nowhere
 root=.
 pages with inline scripts=1  inline blocks=1  script files=1
-rule=sierota  exclusions=12 (defaults)
+rule=orphan  exclusions=12 (defaults)
 ORPHANS=1
 
 ## [1] persistDraft  —  index.html:21
@@ -66,7 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: wojnarowicz-dev/odd-one-out@master
+      - uses: wojnarowicz-dev/odd-one-out@v0.5.0
         with:
           detector: js
           path: .

@@ -307,6 +307,7 @@ for (const [name, file] of PAGES) {
     [/^ {3}WHAT IS INCONSISTENT$/m, 'sekcja WHAT IS INCONSISTENT'],
     [/^ {3}READY-MADE FIX \(not applied\)$/m, 'sekcja READY-MADE FIX'],
     [/Called like a function/m, 'tresc WHAT IS INCONSISTENT dla js'],
+    [/^rule=orphan\b/m, 'angielska etykieta reguly orphan'],
   ];
   for (const [re, opis] of required) {
     if (re.test(output)) ok('przyklad', opis, 'wypisane przez narzedzie');
@@ -326,9 +327,28 @@ for (const [name, file] of PAGES) {
     ok('przyklad', 'README pokazuje zgloszenie persistDraft', 'index.html:21');
   else fail('przyklad', 'README pokazuje zgloszenie persistDraft', 'brak persistDraft / index.html:21');
 
+  if (/^rule=orphan\b/m.test(read(EN)))
+    ok('przyklad', 'README pokazuje rule=orphan', 'zgodnie z przebiegiem en');
+  else fail('przyklad', 'README pokazuje rule=orphan', 'README nadal ma stara etykiete');
+
   if (fs.existsSync(path.join(ROOT, 'docs', 'demo.svg')))
     ok('przyklad', 'docs/demo.svg istnieje', 'osadzony w README');
   else fail('przyklad', 'docs/demo.svg istnieje', 'README osadza demo, pliku nie ma');
+
+  const svg = fs.readFileSync(path.join(ROOT, 'docs', 'demo.svg'), 'utf8');
+  if (/rule=orphan\b/.test(svg) && !/rule=sierota\b/.test(svg))
+    ok('przyklad', 'demo.svg pokazuje rule=orphan', 'zgodnie z README');
+  else fail('przyklad', 'demo.svg pokazuje rule=orphan', 'SVG nie zgadza sie z wyjsciem en');
+
+  const plOut = run(['js', 'test/fixtures/js', '--config', CONFIG, '--lang', 'pl']).out;
+  if (/^regula=sierota\b/m.test(plOut))
+    ok('przyklad', 'polski przebieg drukuje regula=sierota', 'domyslna etykieta PL');
+  else fail('przyklad', 'polski przebieg drukuje regula=sierota', 'brak domyslnej etykiety PL');
+
+  const alias = run(['js', 'test/fixtures/js', '--config', CONFIG, '--lang', 'en', '--rule', 'sierota']);
+  if ((alias.status === 0 || alias.status === 1) && /^rule=sierota\b/m.test(alias.out))
+    ok('przyklad', '--rule sierota nadal dziala po angielsku', 'alias przyjety');
+  else fail('przyklad', '--rule sierota nadal dziala po angielsku', 'kod ' + alias.status);
 }
 
 // Java nadal wypisuje ksztalt opisany w reference.md.
