@@ -230,3 +230,26 @@ console.log('odd-one-out — SARIF 2.1.0 tests');
     fs.rmSync(badPath, { force: true });
   }
 }
+
+// A successful rewrite of an existing --json file must not be treated as stale
+// just because size stayed the same.
+{
+  const snapPath = path.join(os.tmpdir(), 'ooo-fresh-' + process.pid + '.json');
+  try {
+    const first = spawnSync(process.execPath, [CLI, 'sql', SQL_FIXTURE, '--config', path.join(HERE, 'fixtures', 'golden.config.json'), '--lang', 'en', '--json', snapPath], {
+      cwd: ROOT, encoding: 'utf8', timeout: 30000,
+    });
+    assert.ok(first.status === 0 || first.status === 1, 'first snapshot write failed: ' + first.stderr);
+    const before = JSON.parse(fs.readFileSync(snapPath, 'utf8'));
+    const second = spawnSync(process.execPath, [CLI, 'sql', SQL_FIXTURE, '--config', path.join(HERE, 'fixtures', 'golden.config.json'), '--lang', 'en', '--format', 'json', '--json', snapPath], {
+      cwd: ROOT, encoding: 'utf8', timeout: 30000,
+    });
+    assert.ok(second.status === 0 || second.status === 1, 'fresh rewrite rejected: status=' + second.status + ' stderr=' + second.stderr);
+    const after = JSON.parse(second.stdout);
+    assert.equal(after.detector, 'sql');
+    assert.notEqual(after.createdAt, before.createdAt);
+    console.log('  PASS  successful --json rewrite is not rejected as stale');
+  } finally {
+    fs.rmSync(snapPath, { force: true });
+  }
+}

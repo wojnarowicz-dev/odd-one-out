@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { t } from '../src/lang.mjs';
@@ -171,13 +172,13 @@ if (format === 'sarif' || format === 'json' || sarifFile) {
   }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ooo-fmt-'));
   const snapPath = userJson ? path.resolve(userJson) : path.join(tmpDir, 'snap.json');
-  let before = null;
+  const fileHash = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+  let beforeHash = null;
   try {
     if (fs.existsSync(snapPath) && fs.statSync(snapPath).isFile()) {
-      const st = fs.statSync(snapPath);
-      before = { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino };
+      beforeHash = fileHash(snapPath);
     }
-  } catch { before = null; }
+  } catch { beforeHash = null; }
 
   let child;
   let snap = null;
@@ -191,11 +192,14 @@ if (format === 'sarif' || format === 'json' || sarifFile) {
     if (!child.error && !child.signal && child.status !== 2) {
       try {
         if (fs.existsSync(snapPath) && fs.statSync(snapPath).isFile()) {
-          const st = fs.statSync(snapPath);
-          if (before && st.mtimeMs === before.mtimeMs && st.size === before.size && st.ino === before.ino) {
+          const raw = fs.readFileSync(snapPath);
+          const afterHash = crypto.createHash('sha256').update(raw).digest('hex');
+          // createdAt changes on every successful rewrite, so an unchanged hash
+          // means the detector never replaced the previous snapshot.
+          if (beforeHash && afterHash === beforeHash) {
             stale = true;
           } else {
-            snap = JSON.parse(fs.readFileSync(snapPath, 'utf8'));
+            snap = JSON.parse(raw.toString('utf8'));
           }
         }
       } catch (readErr) {
