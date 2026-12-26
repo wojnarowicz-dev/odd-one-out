@@ -26,7 +26,7 @@
       "file": "0006_lock_probe.sql",
       "anchor": "public.gadget_probe",
       "line": 2,
-      "label": "public.gadget_probe — revoke bez grant execute w tej samej migracji",
+      "label": "public.gadget_probe — revoke without grant execute in the same migration",
       "meta": {
         "via": 3,
         "odd": 2

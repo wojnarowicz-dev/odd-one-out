@@ -25,7 +25,7 @@
       "file": "test/fixtures/pom/pom.xml",
       "anchor": "io.thorntail:javafx",
       "line": 20,
-      "label": "io.thorntail:javafx — przypina wersje, ktorej nikt nie deklaruje",
+      "label": "io.thorntail:javafx — pins a version nothing declares",
       "meta": {
         "kind": "DEAD",
         "profil": "(glowny)",

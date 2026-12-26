@@ -215,7 +215,7 @@ const w = prepare(argv, {
     file: o.file,
     anchor: o.name,
     line: o.a.line,
-    label: o.name + ' — revoke bez grant execute w tej samej migracji',
+    label: o.name + ' — revoke without grant execute in the same migration',
     meta: { via: distinct, odd: onlyRevoke.length },
   })),
 });
