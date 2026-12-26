@@ -26,7 +26,7 @@
       "file": "20260104000000_release_slot.sql",
       "anchor": "public.release_slot",
       "line": 12,
-      "label": "public.release_slot — revoke bez grant execute w tej samej migracji",
+      "label": "public.release_slot — revoke without grant execute in the same migration",
       "meta": {
         "via": 3,
         "odd": 1

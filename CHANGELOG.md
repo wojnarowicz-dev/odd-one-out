@@ -5,6 +5,9 @@ All notable changes to this project are recorded here. The format follows
 
 ## Unreleased
 
+* `--lang en` prints the `deps` heading in English, and the labels stored in
+  snapshots and SARIF (`js`, `deps`, `pom`, `sql`) are English. Rule ids and
+  fingerprints are unchanged, so a saved baseline still matches.
 * `js` lists a call as not judged, and counts it as `notApplicable`, when the
   page loads a `<script src>` the scan never read. A CDN or a server-generated
   file may define any name, so those calls are no longer reported as orphans.

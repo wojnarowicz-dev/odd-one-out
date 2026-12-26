@@ -22,7 +22,7 @@
       "file": "Direct1.java",
       "anchor": "fixture.io.Fs",
       "line": 12,
-      "label": "DIVERGENCE — Files.readAllLines wprost, zamiast przez fixture.io.Fs",
+      "label": "DIVERGENCE — Files.readAllLines called directly instead of through fixture.io.Fs",
       "meta": {
         "kind": "DIVERGENCE",
         "via": 5,
@@ -37,7 +37,7 @@
       "file": "Direct2.java",
       "anchor": "fixture.io.Fs",
       "line": 12,
-      "label": "DIVERGENCE — Files.readAllLines wprost, zamiast przez fixture.io.Fs",
+      "label": "DIVERGENCE — Files.readAllLines called directly instead of through fixture.io.Fs",
       "meta": {
         "kind": "DIVERGENCE",
         "via": 5,

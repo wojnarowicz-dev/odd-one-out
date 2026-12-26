@@ -329,7 +329,7 @@ const w = prepare(argv, {
     file: z.file,
     anchor: z.name,
     line: z.line,
-    label: z.name + ' — wolane ' + z.callCount + 'x, nigdzie niezdefiniowane',
+    label: z.name + ' — called ' + z.callCount + 'x, defined nowhere',
     meta: { sup: z.definitionsOnPage, odd: z.callCount, conf: 1, callCount: z.callCount },
   })),
 });

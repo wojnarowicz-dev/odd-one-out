@@ -457,7 +457,7 @@ const rowsOf = (f) => {
     anchor: short(f.facade),
     line: (f.sites.find(s => s.fqn === o) || { hits: [{}] }).hits[0].line || 0,
     label: f.kind + ' — ' + extType.split('.').pop() + '.' + extMethod +
-      ' wprost, zamiast przez ' + short(f.facade),
+      ' called directly instead of through ' + short(f.facade),
     meta: { kind: f.kind, via: f.via.length, odd: f.odd.length },
   }));
 };
@@ -542,9 +542,7 @@ toPrint.slice(0, TOP).forEach((f, i) => {
   const facadeSimple = classes.get(f.facade).simple;
   const best = f.methods[0];
 
-  console.log('## [' + (i + 1) + '] ' + f.kind + ' — ' +
-    extType.split('.').pop() + '.' + extMethod +
-    ': ' + f.via.length + ' klas przez ' + short(f.facade) + ', ' + f.odd.length + ' bezposrednio');
+  console.log(t('depsHead', i + 1, f.kind, extType.split('.').pop() + '.' + extMethod, f.via.length, short(f.facade), f.odd.length));
   if (f.kind === 'TOO_LITTLE') {
     console.log(t('depsTooFew', f.via.length, MINVIA));
     console.log('');

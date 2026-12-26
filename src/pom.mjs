@@ -141,13 +141,13 @@ const w = prepare(argv, {
     ...dead.map(e => ({
       rule: 'martwy-wpis-dependencyManagement',
       file: POM, anchor: e.key, line: e.line,
-      label: e.key + ' — przypina wersje, ktorej nikt nie deklaruje',
+      label: e.key + ' — pins a version nothing declares',
       meta: { kind: 'DEAD', profil: e.profile || '(glowny)', via: live.length, odd: dead.length },
     })),
     ...suspect.map(e => ({
       rule: 'wpis-nieobecny-w-drzewie',
       file: POM, anchor: e.key, line: e.line,
-      label: e.key + ' — missing w drzewie, ale zadeklarowany',
+      label: e.key + ' — declared, but absent from the resolved tree',
       meta: { kind: 'TO_CHECK', profil: e.profile || '(glowny)', via: live.length, odd: suspect.length },
     })),
   ],

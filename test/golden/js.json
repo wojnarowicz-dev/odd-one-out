@@ -23,7 +23,7 @@
       "file": "page.html",
       "anchor": "resetPanelState",
       "line": 15,
-      "label": "resetPanelState — wolane 1x, nigdzie niezdefiniowane",
+      "label": "resetPanelState — called 1x, defined nowhere",
       "meta": {
         "sup": 3,
         "odd": 1,
