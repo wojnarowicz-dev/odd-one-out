@@ -5,6 +5,19 @@ All notable changes to this project are recorded here. The format follows
 
 ## Unreleased
 
+* `js` lists a call as not judged, and counts it as `notApplicable`, when the
+  page loads a `<script src>` the scan never read. A CDN or a server-generated
+  file may define any name, so those calls are no longer reported as orphans.
+* `js` counts a destructured name and a default import as defined, so
+  `const { save, drop: remove } = ...` and `import render, { list } from ...`
+  are no longer reported as orphans. A renamed binding with a default, such as
+  `drop: remove = fallback`, is included.
+* `js` treats a `<script src>` as unread only when its `type` is absent, empty,
+  `module`, or a JavaScript MIME type, including legacy types such as
+  `application/x-javascript`. Quoted and unquoted `type` values are read,
+  `data-type` is not treated as `type`, and an attribute after a closing quote
+  is still found. A root-relative `src` keeps names from every scanned file
+  whose path ends with that source at a path boundary.
 * `deps` counts only a divergence as actionable. A layer with too few users and
   a migration in progress are still printed, but they are reported as
   `notApplicable`, stay out of the snapshot and SARIF, and no longer cause exit

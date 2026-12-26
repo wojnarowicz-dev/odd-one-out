@@ -89,6 +89,30 @@ function blankOutHtmlComments(src) {
   return src.replace(/<!--[\s\S]*?-->/g, m => m.replace(/[^\n]/g, ' '));
 }
 
+// Attribute lookup starts at the beginning of the tag, whitespace, a closing
+// quote, or `/`, so `data-type` is not read as `type` and a following
+// attribute is still found when the separator is omitted. Quoted and
+// unquoted values both count.
+function htmlAttr(attrs, name) {
+  const re = new RegExp(
+    '(?:^|[\\s"\'/])' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'=<>`]+))',
+    'i',
+  );
+  const m = attrs.match(re);
+  if (!m) return null;
+  return m[1] !== undefined ? m[1] : m[2] !== undefined ? m[2] : m[3];
+}
+
+// Browsers still execute the legacy JavaScript MIME types, including
+// application/x-javascript and text/javascript1.5. JSON, import maps and
+// templates are not in that set.
+function isJavaScriptType(type) {
+  if (!type || type === 'module') return true;
+  return /^(?:text|application)\/(?:x-)?(?:java|ecma)script(?:1\.[0-5])?$/.test(type)
+    || type === 'text/jscript'
+    || type === 'text/livescript';
+}
+
 function scriptsFromHtml(raw) {
   const src = blankOutHtmlComments(raw);
   const out = [];
@@ -96,13 +120,15 @@ function scriptsFromHtml(raw) {
   let m;
   while ((m = re.exec(src)) !== null) {
     const attrs = m[1] || '';
-    const srcAttr = attrs.match(/\bsrc\s*=\s*["']([^"']+)["']/i);
-    if (srcAttr) { out.push({ external: srcAttr[1] }); continue; }
-    if (/\btype\s*=\s*["']([^"']*)["']/i.test(attrs)) {
-      const t = attrs.match(/\btype\s*=\s*["']([^"']*)["']/i)[1].toLowerCase();
-      // application/ld+json and the like are not JavaScript
-      if (t && !/javascript|module|ecmascript/.test(t)) continue;
+    const typeAttr = htmlAttr(attrs, 'type');
+    const type = typeAttr ? typeAttr.toLowerCase().split(';')[0].trim() : '';
+    const isJs = isJavaScriptType(type);
+    const srcAttr = htmlAttr(attrs, 'src');
+    if (srcAttr) {
+      if (isJs) out.push({ external: srcAttr });
+      continue;
     }
+    if (!isJs) continue;
     const content = m[2];
     const przed = src.slice(0, m.index + m[0].indexOf(content));
     out.push({ content, lineOffset: przed.split('\n').length - 1 });
@@ -143,6 +169,19 @@ function analyse(tree, src) {
       case 'namespace_import': {
         const nm = n.childForFieldName('name') || n.child(n.childCount - 1);
         if (nm) definitions.add(nm.text);
+        break;
+      }
+      case 'import_clause':
+        if (n.child(0)?.type === 'identifier') definitions.add(n.child(0).text);
+        break;
+      case 'shorthand_property_identifier_pattern':
+        definitions.add(n.text);
+        break;
+      case 'pair_pattern': {
+        const v = n.childForFieldName('value');
+        if (v && v.type === 'identifier') definitions.add(v.text);
+        if (v?.type === 'assignment_pattern' && v.childForFieldName('left')?.type === 'identifier')
+          definitions.add(v.childForFieldName('left').text);
         break;
       }
       case 'assignment_expression': {
@@ -194,6 +233,29 @@ const sources = collect(ROOT);
 }
 const rel = f => path.relative(ROOT, f).replace(/\\/g, '/');
 
+// A local src is resolved against the page first, so `../app.js` still finds
+// the file the scan already read. Suffix matching stays as the fallback for
+// the paths that already worked that way. A remote URL matches nothing here.
+function namesForExternal(htmlFile, src) {
+  const clean = src.split('?')[0].split('#')[0];
+  if (clean && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) && !clean.startsWith('//')) {
+    const resolved = path.resolve(path.dirname(htmlFile), clean);
+    const key = rel(resolved);
+    if (globalsFromFile.has(key)) return globalsFromFile.get(key);
+    for (const [pathArg, names] of globalsFromFile)
+      if (path.resolve(ROOT, pathArg) === resolved) return names;
+  }
+  const cel = clean.replace(/^\.?\//, '');
+  const merged = new Set();
+  let matched = false;
+  for (const [pathArg, names] of globalsFromFile) {
+    if (pathArg !== cel && !pathArg.endsWith('/' + cel)) continue;
+    matched = true;
+    for (const n of names) merged.add(n);
+  }
+  return matched ? merged : null;
+}
+
 // globals exposed by script files (window.X = ..., top-level functions)
 const globalsFromFile = new Map();   // pathArg relPath -> Set(nazw)
 for (const f of sources.script) {
@@ -203,6 +265,7 @@ for (const f of sources.script) {
 }
 
 const findings = [];
+const notJudged = [];
 let pagesScanned = 0, inlineBlocks = 0;
 
 for (const f of sources.html) {
@@ -213,13 +276,14 @@ for (const f of sources.html) {
   pagesScanned++;
   inlineBlocks += inline.length;
 
-  // co ta strona known z zewnatrz
+  // names this page knows from the outside
   const known = new Set(BUILTINS);
+  const unread = [];
   for (const b of blocks) {
     if (!b.external) continue;
-    const cel = b.external.replace(/^\.?\//, '').split('?')[0];
-    for (const [pathArg, names] of globalsFromFile)
-      if (pathArg.endsWith(cel)) for (const n of names) known.add(n);
+    const names = namesForExternal(f, b.external);
+    if (names) for (const n of names) known.add(n);
+    else unread.push(b.external);
   }
 
   // own definitions from ALL inline scripts on this page
@@ -238,6 +302,10 @@ for (const f of sources.html) {
     const key = w.name + '@' + w.line;
     if (seen.has(key)) continue;
     seen.add(key);
+    if (unread.length > 0) {
+      notJudged.push({ file: rel(f), line: w.line, name: w.name, unread });
+      continue;
+    }
     const count = allCalls.filter(x => x.name === w.name).length;
     findings.push({
       file: rel(f), line: w.line, name: w.name, callCount: count,
@@ -290,10 +358,19 @@ w.toShow.slice(0, TOP).forEach((f, i) => {
   console.log('');
 });
 
+if (notJudged.length > 0 && (!w.diff || w.showAll)) {
+  console.log(t('jsNotJudged', notJudged.length));
+  notJudged.slice(0, TOP).forEach(z => {
+    console.log('  ' + z.name + '  —  ' + z.file + ':' + z.line);
+  });
+  if (notJudged.length > TOP) console.log(t('jsNotJudgedMore', notJudged.length - TOP));
+  console.log('');
+}
 
 // FOUR STATES, ONE LINE, BECAUSE A BUILD READS ONE NUMBER.
 const summary = summaryOf({
   actionable: findings.length,
+  notApplicable: notJudged.length,
   unreadable: unreadCount(),
 });
 console.log('');
