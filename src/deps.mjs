@@ -448,7 +448,7 @@ findings.sort((a, b) => b.score - a.score);
 // printed when at least one of its classes is new or changed, and its header
 // says how many there are in total — the reader needs to see that the other
 // three were already there yesterday.
-const { prepare, diffHeader, resultExit } = await import('./snapshot.mjs');
+const { prepare, diffHeader, resultExit, buildSnapshot } = await import('./snapshot.mjs');
 const rowsOf = (f) => {
   const [extType, extMethod] = f.op.split('#');
   return f.odd.map(o => ({
@@ -475,10 +475,33 @@ const w = prepare(argv, {
   findings: snapFindings,
 });
 const visible = new Set(w.toShow.map(f => f.rule + '|' + f.file + '|' + f.line));
+// NON-DIVERGENCE STATES STILL HONOUR MUTES. They no longer enter the snapshot,
+// so prepare() never sees them. Config mutes and `odd-one-out: ok` comments
+// used to hide those layers; skipping the check would print them again.
+// IDs are assigned over every row, the same list the snapshot used to hold,
+// so a mute saved against an earlier run still matches.
+const unmutedState = new Set();
+{
+  const stateView = buildSnapshot({
+    detector: 'deps', root: ROOT, args: argv.slice(1), cfg,
+    findings: findings.flatMap(rowsOf),
+  });
+  for (const row of stateView.findings) {
+    if (!row.meta || row.meta.kind === 'DIVERGENCE') continue;
+    let abs = null;
+    try {
+      abs = path.resolve(ROOT, row.file);
+      if (!fs.existsSync(abs)) abs = fs.existsSync(row.file) ? row.file : null;
+    } catch { abs = null; }
+    if (cfg && cfg.mutedByComment && abs && cfg.mutedByComment(abs, row.line)) continue;
+    unmutedState.add(row.rule + '|' + row.file + '|' + row.line);
+  }
+}
 // On a differential run the counts line is enough for what is not a deviation.
 const toPrint = findings.filter(f => f.kind === 'DIVERGENCE'
   ? rowsOf(f).some(r => visible.has(r.rule + '|' + r.file + '|' + r.line))
-  : !w.diff || w.showAll);
+  : (!w.diff || w.showAll) &&
+    rowsOf(f).some(r => unmutedState.has(r.rule + '|' + r.file + '|' + r.line)));
 
 // ---- 6. raport z gotową poprawką ----
 console.log(t('depsTitle'));
@@ -487,8 +510,12 @@ console.log(t('depsStats', classes.size, extCallers.size, wrappers.size));
 console.log(t('depsThresholds', MINVIA, MAXODD));
 const nOf = k => findings.filter(f => f.kind === k).length;
 console.log(t('depsCounts', nOf('DIVERGENCE'), nOf('MIGRATION'), nOf('TOO_LITTLE')));
-if (nOf('DIVERGENCE') === 0)
-  console.log(t('depsNoDivergence'));
+if (nOf('DIVERGENCE') === 0) {
+  // The longer sentence promises states below. Print it only when those
+  // states are actually in this report.
+  const statesBelow = toPrint.some(f => f.kind !== 'DIVERGENCE');
+  console.log(t(statesBelow ? 'depsNoDivergence' : 'depsNoDivergenceAlone'));
+}
 diffHeader(w);
 // KEPT ON PURPOSE. maybeWriteSnapshot() printed this line and diffHeader() does
 // not, so the move would have quietly taken the thresholds-and-exclusions line

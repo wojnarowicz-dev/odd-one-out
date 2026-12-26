@@ -322,6 +322,7 @@ const S = {
   'depsThresholds': { en: 'thresholds: minvia={0} maxodd={1}', pl: 'progi: minvia={0} maxodd={1}' },
   'depsCounts': { en: 'divergences={0}  migrations in progress={1}  too little data={2}', pl: 'rozjazdow={0}  migracji w toku={1}  za malo danych={2}' },
   'depsNoDivergence': { en: '\n-> No divergence at these thresholds. What follows are NOT deviations —\n   they are states in which the tool has no grounds to report anything.', pl: '\n-> Zadnego rozjazdu przy tych progach. Ponizej to NIE sa odstepstwa —\n   to stany, w ktorych narzedzie nie ma podstaw, by cokolwiek zglosic.' },
+  'depsNoDivergenceAlone': { en: '\n-> No divergence at these thresholds.', pl: '\n-> Zadnego rozjazdu przy tych progach.' },
   'depsHead': { en: '## [{0}] {1} — {2}: {3} classes via {4}, {5} directly', pl: '## [{0}] {1} — {2}: {3} klas przez {4}, {5} bezposrednio' },
   'depsTooFew': { en: '     Too few occurrences to speak of a convention ({0} via the layer, threshold={1}). Come back when there are {1}.', pl: '     Za malo wystapien, by mowic o konwencji ({0} przez warstwe, prog={1}). Wroc, gdy bedzie ich {1}.' },
   'depsMigration': { en: '     Both routes are common — there is nothing to call a deviation.', pl: '     Obie drogi sa liczne — nie ma czego nazwac odstepstwem.' },
