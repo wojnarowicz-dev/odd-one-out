@@ -309,6 +309,8 @@ const S = {
   'jsStats': { en: 'pages with inline scripts={0}  inline blocks={1}  script files={2}', pl: 'stron ze skryptami inline={0}  blokow inline={1}  plikow skryptowych={2}' },
   'jsRule': { en: 'rule={0}  {1}', pl: 'regula={0}  {1}' },
   'jsOrphans': { en: 'ORPHANS={0}{1}', pl: 'SIEROT={0}{1}' },
+  'jsNotJudged': { en: 'NOT JUDGED={0}', pl: 'NIEOCENIONE={0}' },
+  'jsNotJudgedMore': { en: '   ... and {0} more', pl: '   ... i {0} dalszych' },
   'jsBody1': { en: '     Called like a function ({0}x on this page), but the page does not know it:', pl: '     Nazwa wolana jak funkcja ({0} raz/y na tej stronie), ale strona jej nie known:' },
   'jsBody2': { en: '     no definition in its inline scripts, none of the loaded <script src> files exposes it,', pl: '     nie ma definicji w jej skryptach inline, nie wystawia jej zaden z ladowanych', },
   'jsBody3': { en: '     and it is not a built-in.', pl: '     plikow <script src>, nie jest wbudowana.' },
