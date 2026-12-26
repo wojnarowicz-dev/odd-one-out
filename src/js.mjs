@@ -145,6 +145,17 @@ function analyse(tree, src) {
         if (nm) definitions.add(nm.text);
         break;
       }
+      case 'import_clause':
+        if (n.child(0)?.type === 'identifier') definitions.add(n.child(0).text);
+        break;
+      case 'shorthand_property_identifier_pattern':
+        definitions.add(n.text);
+        break;
+      case 'pair_pattern': {
+        const v = n.childForFieldName('value');
+        if (v && v.type === 'identifier') definitions.add(v.text);
+        break;
+      }
       case 'assignment_expression': {
         const l = n.childForFieldName('left');
         if (l && l.type === 'member_expression') {
@@ -203,6 +214,7 @@ for (const f of sources.script) {
 }
 
 const findings = [];
+const notJudged = [];
 let pagesScanned = 0, inlineBlocks = 0;
 
 for (const f of sources.html) {
@@ -213,13 +225,19 @@ for (const f of sources.html) {
   pagesScanned++;
   inlineBlocks += inline.length;
 
-  // co ta strona known z zewnatrz
+  // names this page knows from the outside
   const known = new Set(BUILTINS);
+  const unread = [];
   for (const b of blocks) {
     if (!b.external) continue;
     const cel = b.external.replace(/^\.?\//, '').split('?')[0];
+    let matched = false;
     for (const [pathArg, names] of globalsFromFile)
-      if (pathArg.endsWith(cel)) for (const n of names) known.add(n);
+      if (pathArg.endsWith(cel)) {
+        matched = true;
+        for (const n of names) known.add(n);
+      }
+    if (!matched) unread.push(b.external);
   }
 
   // own definitions from ALL inline scripts on this page
@@ -238,6 +256,10 @@ for (const f of sources.html) {
     const key = w.name + '@' + w.line;
     if (seen.has(key)) continue;
     seen.add(key);
+    if (unread.length > 0) {
+      notJudged.push({ file: rel(f), line: w.line, name: w.name, unread });
+      continue;
+    }
     const count = allCalls.filter(x => x.name === w.name).length;
     findings.push({
       file: rel(f), line: w.line, name: w.name, callCount: count,
@@ -290,10 +312,19 @@ w.toShow.slice(0, TOP).forEach((f, i) => {
   console.log('');
 });
 
+if (notJudged.length > 0 && (!w.diff || w.showAll)) {
+  console.log(t('jsNotJudged', notJudged.length));
+  notJudged.slice(0, TOP).forEach(z => {
+    console.log('  ' + z.name + '  —  ' + z.file + ':' + z.line);
+  });
+  if (notJudged.length > TOP) console.log(t('jsNotJudgedMore', notJudged.length - TOP));
+  console.log('');
+}
 
 // FOUR STATES, ONE LINE, BECAUSE A BUILD READS ONE NUMBER.
 const summary = summaryOf({
   actionable: findings.length,
+  notApplicable: notJudged.length,
   unreadable: unreadCount(),
 });
 console.log('');
