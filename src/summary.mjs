@@ -14,9 +14,10 @@
 // FIVE DETECTORS, AND THEY DO NOT ALL HAVE FOUR STATES. `sql` has all four
 // because it already counted the reasons it sets things aside — a function
 // fixed in a later migration is explained, a trigger function that never
-// needs EXECUTE is not applicable. `java`, `js`, `pom` and `deps` have no such
-// category: everything they look at is either reported or not a candidate at
-// all, and nothing in between is counted.
+// needs EXECUTE is not applicable. `deps` counts as not applicable the layers
+// where no convention exists: too few users, or both routes common. `java`, `js`
+// and `pom` have no such category: everything they look at is either reported
+// or not a candidate at all, and nothing in between is counted.
 //
 // Those states are therefore 0, and they are 0 BECAUSE THE DETECTOR HAS NO
 // SUCH CATEGORY, not because nothing fell into it. Writing a plausible number

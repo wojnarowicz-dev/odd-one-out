@@ -461,7 +461,13 @@ const rowsOf = (f) => {
     meta: { kind: f.kind, via: f.via.length, odd: f.odd.length },
   }));
 };
-const snapFindings = findings.flatMap(rowsOf);
+// ONLY A DIVERGENCE IS A DEVIATION. The other two kinds are printed as states
+// in which there is nothing to report, and they used to be saved, counted and
+// failed on all the same: a project with no divergence at all could end with
+// thousands of "actionable" entries and exit 1.
+const divergences = findings.filter(f => f.kind === 'DIVERGENCE');
+const noGrounds = findings.length - divergences.length;
+const snapFindings = divergences.flatMap(rowsOf);
 
 const w = prepare(argv, {
   detector: 'deps', root: ROOT, args: argv.slice(1), cfg,
@@ -469,8 +475,10 @@ const w = prepare(argv, {
   findings: snapFindings,
 });
 const visible = new Set(w.toShow.map(f => f.rule + '|' + f.file + '|' + f.line));
-const toPrint = findings.filter(f =>
-  rowsOf(f).some(r => visible.has(r.rule + '|' + r.file + '|' + r.line)));
+// On a differential run the counts line is enough for what is not a deviation.
+const toPrint = findings.filter(f => f.kind === 'DIVERGENCE'
+  ? rowsOf(f).some(r => visible.has(r.rule + '|' + r.file + '|' + r.line))
+  : !w.diff || w.showAll);
 
 // ---- 6. raport z gotową poprawką ----
 console.log(t('depsTitle'));
@@ -565,6 +573,7 @@ toPrint.slice(0, TOP).forEach((f, i) => {
 // does see all of it for the first time.
 const summary = summaryOf({
   actionable: snapFindings.length,
+  notApplicable: noGrounds,
   unreadable: unreadCount(),
 });
 console.log('');

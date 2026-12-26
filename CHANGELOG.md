@@ -3,6 +3,13 @@
 All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+* `deps` counts only a divergence as actionable. A layer with too few users and
+  a migration in progress are still printed, but they are reported as
+  `notApplicable`, stay out of the snapshot and SARIF, and no longer cause exit
+  `1`. A baseline saved by an earlier version lists those entries as gone once.
+
 ## 0.5.0 — 2026-12-20
 
 * English `js` runs print `rule=orphan`. `sierota` stays accepted as an alias
