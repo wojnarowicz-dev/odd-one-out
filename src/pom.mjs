@@ -41,7 +41,7 @@ if (wasUnreadable(POM)) {
   process.exit(2);
 }
 
-// --- properties, żeby rozwinąć ${...} w wersjach ---
+// --- properties, so ${...} in versions can be expanded ---
 const props = new Map();
 const propBlock = xml.match(/<properties>([\s\S]*?)<\/properties>/);
 if (propBlock)
@@ -69,7 +69,7 @@ const parseDeps = (block) => {
   return out;
 };
 
-// --- wpisy dependencyManagement, z atrybucją do profilu ---
+// --- dependencyManagement entries, attributed to a profile ---
 const managed = [];
 for (const m of xml.matchAll(/<dependencyManagement>([\s\S]*?)<\/dependencyManagement>/g)) {
   const prof = profileAt(m.index);
@@ -79,7 +79,7 @@ for (const m of xml.matchAll(/<dependencyManagement>([\s\S]*?)<\/dependencyManag
   }
 }
 
-// --- declarations: <dependencies> poza dependencyManagement ---
+// --- declarations: <dependencies> outside dependencyManagement ---
 const dmRanges = [...xml.matchAll(/<dependencyManagement>[\s\S]*?<\/dependencyManagement>/g)]
   .map(m => [m.index, m.index + m[0].length]);
 const inDm = i => dmRanges.some(([s, e]) => i >= s && i < e);
@@ -89,7 +89,7 @@ for (const m of xml.matchAll(/<dependencies>([\s\S]*?)<\/dependencies>/g)) {
   for (const d of parseDeps(m[1])) declared.add(d.g + ':' + d.a);
 }
 
-// --- artefakty z drzewa ---
+// --- artifacts from the tree ---
 const inTree = new Set();
 for (const f of TREES) {
   const txt = readSource(f);
@@ -103,7 +103,7 @@ for (const f of TREES) {
   }
 }
 
-// --- rozstrzygnięcie ---
+// --- decision ---
 // Two levels of evidence that must not be confused:
 //   DEAD      — absent from the tree AND declared nowhere in <dependencies>.
 //               Two independent witnesses; the verdict does not depend on how
@@ -112,7 +112,6 @@ for (const f of TREES) {
 //               cause is a tree taken from a different pom.xml revision than the
 //               one examined (or an inactive profile during that run), not a
 //               dead entry. Reported separately and more weakly.
-//               wpis. Zgłaszamy osobno i słabiej.
 const dead = [], suspect = [], live = [];
 for (const e of managed) {
   const key = e.g + ':' + e.a;

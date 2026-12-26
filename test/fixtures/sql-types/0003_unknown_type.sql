@@ -1,7 +1,7 @@
--- Funkcja stworzona POZA tym katalogiem: deklaracji nie ma, wiec typu nie znamy.
+-- Function created OUTSIDE this directory: there is no declaration, so the type is unknown.
 --
--- TYP NIEZNANY ZNACZY ZGLASZAMY. Wyciszenie czegos, czego nie sprawdzilismy,
--- wygladaloby tak samo jak "sprawdzone, czysto", a to sa dwie rozne rzeczy.
--- Ta pozycja MA sie pojawic w odstepstwach.
+-- UNKNOWN TYPE MEANS WE REPORT. Muting something we did not check would look
+-- the same as "checked, clean", and those are two different things.
+-- This entry MUST appear among the deviations.
 
 revoke all on function public.widget_elsewhere() from public, anon;

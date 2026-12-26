@@ -1,2 +1,2 @@
--- Odebranie bez pary. Kandydat na odstepstwo.
+-- Unpaired revoke. Candidate for a deviation.
 revoke all on function public.gadget_touch() from public, anon;

@@ -94,7 +94,7 @@ if (rest.length === 0) {
 if (cmd === 'diff') {
   const { readSnapshot, printDiff } = await import(
     pathToFileURL(path.join(SRC, 'snapshot.mjs')).href);
-  // --lang zjada nastepny token, tak samo jak --top w poleceniu rank
+  // --lang consumes the next token, the same way --top does in the rank command
   const files = [];
   for (let i = 0; i < rest.length; i++) {
     if (rest[i] === '--lang') { i++; continue; }
@@ -115,15 +115,15 @@ if (cmd === 'rank') {
   const mod = f => pathToFileURL(path.join(SRC, f)).href;
   const { readSnapshot } = await import(mod('snapshot.mjs'));
   const { printRanking } = await import(mod('rank.mjs'));
-  // Flagi z wartością zjadają następny token — bez tego `--top 8` wstawia "8"
-  // na listę fileów.
-  const FLAGI_Z_WARTOSCIA = new Set(['--top', '--age', '--lang']);
+  // Flags that take a value consume the next token — without this, `--top 8`
+  // puts "8" on the file list.
+  const VALUE_FLAGS = new Set(['--top', '--age', '--lang']);
   const files = [];
-  let top = 20, wiek = null;
+  let top = 20, ageDir = null;
   for (let i = 0; i < rest.length; i++) {
-    if (FLAGI_Z_WARTOSCIA.has(rest[i])) {
+    if (VALUE_FLAGS.has(rest[i])) {
       if (rest[i] === '--top') top = +rest[i + 1];
-      if (rest[i] === '--age') wiek = rest[i + 1];
+      if (rest[i] === '--age') ageDir = rest[i + 1];
       i++; continue;
     }
     if (rest[i].startsWith('--')) continue;
@@ -133,7 +133,7 @@ if (cmd === 'rank') {
     console.error(t('rankNeedsOne'));
     process.exit(2);
   }
-  await printRanking(files.map(readSnapshot), { top, wiek, stabilnosc: rest.includes('--stability') });
+  await printRanking(files.map(readSnapshot), { top, ageDir, stability: rest.includes('--stability') });
   process.exit(0);
 }
 
@@ -263,6 +263,6 @@ if (format === 'sarif' || format === 'json' || sarifFile) {
 }
 
 // The detectors read process.argv.slice(2) — we swap it so they behave as if
-// uruchomiono je bezpośrednio.
+// they had been started directly.
 process.argv = [process.argv[0], path.join(SRC, COMMANDS[cmd].module), ...rest];
 await import(pathToFileURL(path.join(SRC, COMMANDS[cmd].module)).href);

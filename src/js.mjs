@@ -48,7 +48,7 @@ const TS = await Language.load(require.resolve('tree-sitter-typescript/tree-sitt
 const parser = new Parser();
 parser.setLanguage(TS);
 
-// ---- wbudowane: przeglądarka, język, Deno (funkcje brzegowe) ----
+// ---- built-ins: browser, language, Deno (edge functions) ----
 const BUILTINS = new Set(`
 alert atob btoa clearInterval clearTimeout confirm decodeURI decodeURIComponent
 encodeURI encodeURIComponent escape eval fetch isFinite isNaN parseFloat parseInt
@@ -130,13 +130,13 @@ function scriptsFromHtml(raw) {
     }
     if (!isJs) continue;
     const content = m[2];
-    const przed = src.slice(0, m.index + m[0].indexOf(content));
-    out.push({ content, lineOffset: przed.split('\n').length - 1 });
+    const before = src.slice(0, m.index + m[0].indexOf(content));
+    out.push({ content, lineOffset: before.split('\n').length - 1 });
   }
   return out;
 }
 
-// ---- definitions i wywołania z drzewa ----
+// ---- definitions and calls from the tree ----
 function analyse(tree, src) {
   const definitions = new Set();
   const calls = [];   // {name, line}
@@ -211,7 +211,7 @@ function analyse(tree, src) {
   return { definitions, calls, globals };
 }
 
-// ---- przebieg ----
+// ---- run ----
 const sources = collect(ROOT);
 {
   const { noSourcesIn } = await import('./population.mjs');
@@ -245,11 +245,11 @@ function namesForExternal(htmlFile, src) {
     for (const [pathArg, names] of globalsFromFile)
       if (path.resolve(ROOT, pathArg) === resolved) return names;
   }
-  const cel = clean.replace(/^\.?\//, '');
+  const suffix = clean.replace(/^\.?\//, '');
   const merged = new Set();
   let matched = false;
   for (const [pathArg, names] of globalsFromFile) {
-    if (pathArg !== cel && !pathArg.endsWith('/' + cel)) continue;
+    if (pathArg !== suffix && !pathArg.endsWith('/' + suffix)) continue;
     matched = true;
     for (const n of names) merged.add(n);
   }
@@ -257,7 +257,7 @@ function namesForExternal(htmlFile, src) {
 }
 
 // globals exposed by script files (window.X = ..., top-level functions)
-const globalsFromFile = new Map();   // pathArg relPath -> Set(nazw)
+const globalsFromFile = new Map();   // pathArg relPath -> Set(names)
 for (const f of sources.script) {
   const src = readSource(f);
   const a = analyse(parser.parse(src), src);
@@ -314,10 +314,9 @@ for (const f of sources.html) {
   }
 }
 
-// ---- raport ----
+// ---- report ----
 // the ones called ONCE first — a single call to an orphaned name is the typical
 // trace of an unfinished removal
-// slad po niedokonczonym usunieciu funkcji
 findings.sort((a, b) => a.callCount - b.callCount || a.file.localeCompare(b.file));
 
 const { prepare, diffHeader, resultExit } = await import('./snapshot.mjs');

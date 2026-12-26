@@ -47,9 +47,10 @@ const CASES = [
   { name: 'java', args: ['java', 'test/fixtures/java'] },
   { name: 'js', args: ['js', 'test/fixtures/js'] },
   { name: 'sql', args: ['sql', 'test/fixtures/sql'] },
-  // Osobne katalogi, nie dopiski do test/fixtures/sql: tamten pinuje
-  // revokeGrantPairs=3, dokladnie na progu MINCONV, a test/amplify.mjs celowo
-  // scina te konwencje ponizej progu. Dorzucenie tam plikow przesuneloby oba pomiary.
+  // Separate directories, not additions to test/fixtures/sql: that one pins
+  // revokeGrantPairs=3, exactly at the MINCONV threshold, and test/amplify.mjs
+  // deliberately thins that convention below the threshold. Adding files there
+  // would shift both measurements.
   { name: 'sql-types', args: ['sql', 'test/fixtures/sql-types'] },
   { name: 'sql-regrant', args: ['sql', 'test/fixtures/sql-regrant'] },
   { name: 'pom', args: ['pom', '--pom', 'test/fixtures/pom/pom.xml', '--tree', 'test/fixtures/pom/deptree.txt'] },

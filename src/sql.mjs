@@ -20,9 +20,9 @@ import { summaryOf, exitCodeFor } from './summary.mjs';
 const argv = process.argv.slice(2);
 const DIR = argv[0];
 const flag = makeFlag(argv);
-const MINCONV = +flag('minconv', 3);   // count migracji musi holdsć pattern, by to była konwencja
+const MINCONV = +flag('minconv', 3);   // how many migrations must hold the pattern for it to be a convention
 
-// --- podzial na instrukcje, swiadomy cytowania dolarowego ---
+// --- split into statements, aware of dollar quoting ---
 function statements(sql) {
   const out = [];
   let buf = '', i = 0, start = 0;
@@ -110,7 +110,7 @@ const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql') && !cfg.isExclu
   }
 }
 const perFile = [];
-const declaredType = new Map();   // nazwa funkcji -> co zwraca; pozniejsza deklaracja wygrywa
+const declaredType = new Map();   // function name -> what it returns; a later declaration wins
 for (const f of files) {
   const sql = readSource(path.join(DIR, f));
   const acls = [];
@@ -137,22 +137,23 @@ for (const pf of perFile) {
     (granted.has(name) ? both : onlyRevoke).push({ file: pf.file, name, a });
 }
 
-// TYP NIEZNANY ZNACZY ZGLASZAMY. Deklaracji moze nie byc w tym katalogu — funkcja
-// powstala gdzie indziej albo wczesniej niz zakres skanowania. Wyciszenie czegos,
-// czego nie sprawdzilismy, jest gorsze niz jedno zgloszenie za duzo, wiec
-// pomijamy WYLACZNIE te funkcje, o ktorych wiemy, ze zwracaja trigger.
+// UNKNOWN TYPE MEANS WE REPORT. The declaration may not be in this directory —
+// the function was created elsewhere, or earlier than the scan range. Muting
+// something we did not check is worse than one extra finding, so we skip ONLY
+// those functions we know return trigger.
 //
-// Populacja `both` zostaje nietknieta: projekt, ktory nadaje EXECUTE takze
-// funkcjom wyzwalaczy, nadal swiadczy o konwencji.
+// The `both` population stays untouched: a project that also grants EXECUTE to
+// trigger functions still testifies to the convention.
 const skippedByType = onlyRevoke.filter(o => NEVER_NEEDS_EXECUTE.has(declaredType.get(o.name)));
 const candidates = onlyRevoke.filter(o => !NEVER_NEEDS_EXECUTE.has(declaredType.get(o.name)));
 
-// --- czy pozniejsza migracja to naprawila ---
+// --- did a later migration repair this ---
 //
-// WSZYSTKIE nadania, nie pierwsze. Funkcja zwykle dostaje EXECUTE przy tworzeniu,
-// gdzies dalej traci je przez revoke bez pary, a jeszcze pozniej dostaje z powrotem.
-// Mapa pamietajaca tylko PIERWSZE nadanie widziala wtedy to sprzed odebrania,
-// uznawala, ze naprawy nie ma, i kazala dopisac grant stojacy juz w katalogu.
+// ALL grants, not the first. A function usually receives EXECUTE at creation,
+// loses it later through an unpaired revoke, and later still gets it back.
+// A map that remembered only the FIRST grant then saw the grant from before
+// the revoke, decided there was no repair, and asked to add a grant already
+// present in the directory.
 const grantsFor = new Map();
 for (const pf of perFile)
   for (const a of pf.acls)
@@ -160,14 +161,15 @@ for (const pf of perFile)
       if (!grantsFor.has(a.name)) grantsFor.set(a.name, []);
       grantsFor.get(a.name).push({ file: pf.file, roles: a.roles });
     }
-// pierwsze nadanie PO pliku, w ktorym odebrano; pliki sa posortowane, a nazwa
-// migracji zaczyna sie od znacznika czasu, wiec porownanie nazw to porownanie czasu
+// the first grant AFTER the file in which it was revoked; files are sorted, and
+// a migration name starts with a timestamp, so comparing names is comparing time
 const fixedAfter = o => (grantsFor.get(o.name) || []).find(g => g.file > o.file) || null;
 
-// NAPRAWIONE POZNIEJ NIE LICZY SIE DO KODU WYJSCIA. Czerwone budowanie na rzeczy,
-// ktora w tym samym katalogu jest juz naprawiona, uczy wylaczac narzedzie.
-// Zgloszenie zostaje widoczne, w osobnej sekcji, i NIE idzie do migawki — inaczej
-// `diff` policzylby je jako nowe i kod wyjscia wrocilby tylna furtka.
+// FIXED LATER DOES NOT COUNT TOWARDS THE EXIT CODE. A red build over something
+// already repaired in the same directory teaches people to switch the tool off.
+// The finding stays visible, in its own section, and does NOT go into the
+// snapshot — otherwise `diff` would count it as new and the exit code would
+// come back through the back door.
 const fixedLater = candidates.filter(o => fixedAfter(o));
 const deviations = candidates.filter(o => !fixedAfter(o));
 
@@ -271,8 +273,8 @@ if (both.length < MINCONV) {
     console.log('');
   });
 
-  // NAPRAWIONE POZNIEJ — wypisane, nieliczone. Osobna sekcja, zeby nie mieszalo sie
-  // z tym, na co trzeba zareagowac, i zeby nie znikalo bez sladu.
+  // FIXED LATER — printed, not counted. A separate section, so it does not mix
+  // with what needs a reaction, and so it does not vanish without a trace.
   if (fixedLater.length) {
     console.log(t('sqlFixedSection', fixedLater.length));
     console.log('');

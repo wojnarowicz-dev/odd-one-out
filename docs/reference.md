@@ -92,7 +92,7 @@ npx odd-one-out js .
 Node 18 or newer. Nothing to clone and nothing to configure. Five detectors —
 `java`, `deps`, `pom`, `sql`, `js` — and each one takes the directory to read.
 
-*Polska wersja tego dokumentu: [reference.pl.md](reference.pl.md) · [README.md](../README.md).*
+*Polish version of this document: [reference.pl.md](reference.pl.md) · [README.md](../README.md).*
 
 ## What one finding looks like
 

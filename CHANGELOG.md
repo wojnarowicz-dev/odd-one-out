@@ -5,6 +5,8 @@ All notable changes to this project are recorded here. The format follows
 
 ## Unreleased
 
+* Remaining Polish comments, test names, and fixture notes are in English.
+  Polish documentation, `--lang pl` strings, and rule identifiers are unchanged.
 * `--lang en` prints the `deps` heading in English, and the labels stored in
   snapshots and SARIF (`js`, `deps`, `pom`, `sql`) are English. Rule ids and
   fingerprints are unchanged, so a saved baseline still matches.

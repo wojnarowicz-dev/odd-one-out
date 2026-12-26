@@ -61,7 +61,7 @@ const CASES = [
 // missing: `diff` and `rank` do not scan anything. They READ snapshots that a
 // detector wrote, so there is no "previous run" of their own to compare
 // against — the baseline is their input, not their memory.
-const NOT_DETECTORS = { diff: 'czyta dwa zrzuty, nie skanuje', rank: 'czyta zrzuty, nie skanuje' };
+const NOT_DETECTORS = { diff: 'reads two snapshots, does not scan', rank: 'reads snapshots, does not scan' };
 const offered = [...spawnSync(process.execPath, [CLI, '--help'],
   { cwd: ROOT, encoding: 'utf8' }).stdout.matchAll(/^\s{2}([a-z]+)\s{2,}\S/gm)]
   .map(m => m[1]);
@@ -74,7 +74,7 @@ const run = (args, out) => {
 };
 
 const problems = [];
-const note = (co, powod) => problems.push({ co, powod });
+const note = (what, reason) => problems.push({ what, reason });
 
 console.log('odd-one-out — does a second run know about the first?\n');
 
@@ -83,47 +83,47 @@ for (const c of CASES) {
   const first = run(c.args, snap);
 
   if (!fs.existsSync(snap)) {
-    note(c.name, 'pierwszy przebieg nie zapisal zrzutu — nie ma z czym porownywac');
+    note(c.name, 'the first run did not write a snapshot — there is nothing to compare against');
     continue;
   }
   const reported = (JSON.parse(fs.readFileSync(snap, 'utf8')).findings || []).length;
 
   if (reported > 0 && first.status !== 1)
-    note(c.name + ' / przebieg 1', 'zglosil ' + reported + ', a wyszedl z kodem ' +
-      first.status + ' — na pierwszym przebiegu wszystko jest nowe, wiec ma byc 1');
+    note(c.name + ' / run 1', 'reported ' + reported + ', and exited with code ' +
+      first.status + ' — on a first run everything is new, so it must be 1');
 
   const second = run(c.args, snap);
   const diff = second.out.match(/diff vs previous run: NEW=(\d+)\s+GONE=(\d+)\s+CHANGED=(\d+)\s+unchanged=(\d+)/);
 
   if (!diff) {
-    note(c.name + ' / przebieg 2', 'nie wypisal linii roznicy — ten detektor nie czyta poprzedniego przebiegu');
+    note(c.name + ' / run 2', 'did not print the diff line — this detector does not read the previous run');
     continue;
   }
   if (diff[1] !== '0' || diff[3] !== '0')
-    note(c.name + ' / przebieg 2', 'kod sie nie zmienil, a rozne jest NEW=' + diff[1] + ' CHANGED=' + diff[3]);
+    note(c.name + ' / run 2', 'the code did not change, and the diff is NEW=' + diff[1] + ' CHANGED=' + diff[3]);
   if (second.status !== 0)
-    note(c.name + ' / przebieg 2', 'nic nowego, a kod wyjscia ' + second.status +
-      ' — taki build jest czerwony codziennie nad stanem, ktory ktos juz widzial');
+    note(c.name + ' / run 2', 'nothing new, and the exit code is ' + second.status +
+      ' — such a build is red every day over a state somebody has already seen');
 
-  console.log('  ' + c.name.padEnd(6) + '  przebieg 1: kod ' + first.status +
-    ', zgloszen ' + reported + '   przebieg 2: NEW=' + diff[1] +
-    ' unchanged=' + diff[4] + ', kod ' + second.status);
+  console.log('  ' + c.name.padEnd(6) + '  run 1: exit ' + first.status +
+    ', findings ' + reported + '   run 2: NEW=' + diff[1] +
+    ' unchanged=' + diff[4] + ', exit ' + second.status);
 }
 
-const brak = offered.filter(d => !CASES.some(c => c.name === d) && !NOT_DETECTORS[d]);
-if (brak.length) note('pokrycie', 'dyspozytor oferuje detektory, ktorych ta warstwa nie uruchamia: ' + brak.join(', '));
-for (const [d, powod] of Object.entries(NOT_DETECTORS))
-  if (offered.includes(d)) console.log('  ' + d.padEnd(6) + '  pominiete — ' + powod);
+const missing = offered.filter(d => !CASES.some(c => c.name === d) && !NOT_DETECTORS[d]);
+if (missing.length) note('coverage', 'the dispatcher offers detectors this layer does not run: ' + missing.join(', '));
+for (const [d, reason] of Object.entries(NOT_DETECTORS))
+  if (offered.includes(d)) console.log('  ' + d.padEnd(6) + '  skipped — ' + reason);
 
 fs.rmSync(TMP, { recursive: true, force: true });
 
 console.log('');
 if (!problems.length) {
-  console.log('  ' + CASES.length + ' detektorow: drugi przebieg wie o pierwszym, NEW=0, kod 0');
+  console.log('  ' + CASES.length + ' detectors: the second run knows about the first, NEW=0, exit 0');
   process.exit(0);
 }
-for (const p of problems) console.log('  FAIL  ' + p.co + '\n        ' + p.powod);
+for (const p of problems) console.log('  FAIL  ' + p.what + '\n        ' + p.reason);
 console.log('');
-console.log('  Kod obiecuje "1 = NOWE odchylenia". Detektor, ktory nie czyta');
-console.log('  poprzedniego przebiegu, tej obietnicy nie ma czym spelnic.');
+console.log('  The code promises "1 = NEW deviations". A detector that does not read');
+console.log('  the previous run has nothing with which to keep that promise.');
 process.exit(1);

@@ -1,9 +1,9 @@
--- Dwie funkcje, ktorym EXECUTE nie jest do niczego potrzebne.
--- Odebranie bez nadania jest tu stanem docelowym, nie polowa pary:
--- PostgreSQL sprawdza EXECUTE przy CREATE TRIGGER, nie przy odpaleniu wyzwalacza,
--- a wywolanie wprost konczy sie 0A000 "trigger functions can only be called as triggers".
+-- Two functions for which EXECUTE is not needed at all.
+-- Revoking without granting is the intended end state here, not half a pair:
+-- PostgreSQL checks EXECUTE at CREATE TRIGGER, not when the trigger fires,
+-- and a direct call fails with 0A000 "trigger functions can only be called as triggers".
 --
--- ZADNA z tych dwoch nie moze trafic do odstepstw.
+-- NEITHER of these two may land among the deviations.
 
 create or replace function public.widget_stamp() returns trigger language plpgsql as $$
 begin
