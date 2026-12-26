@@ -448,7 +448,7 @@ findings.sort((a, b) => b.score - a.score);
 // printed when at least one of its classes is new or changed, and its header
 // says how many there are in total — the reader needs to see that the other
 // three were already there yesterday.
-const { prepare, diffHeader, resultExit } = await import('./snapshot.mjs');
+const { prepare, diffHeader, resultExit, buildSnapshot } = await import('./snapshot.mjs');
 const rowsOf = (f) => {
   const [extType, extMethod] = f.op.split('#');
   return f.odd.map(o => ({
@@ -461,7 +461,13 @@ const rowsOf = (f) => {
     meta: { kind: f.kind, via: f.via.length, odd: f.odd.length },
   }));
 };
-const snapFindings = findings.flatMap(rowsOf);
+// ONLY A DIVERGENCE IS A DEVIATION. The other two kinds are printed as states
+// in which there is nothing to report, and they used to be saved, counted and
+// failed on all the same: a project with no divergence at all could end with
+// thousands of "actionable" entries and exit 1.
+const divergences = findings.filter(f => f.kind === 'DIVERGENCE');
+const noGrounds = findings.length - divergences.length;
+const snapFindings = divergences.flatMap(rowsOf);
 
 const w = prepare(argv, {
   detector: 'deps', root: ROOT, args: argv.slice(1), cfg,
@@ -469,8 +475,46 @@ const w = prepare(argv, {
   findings: snapFindings,
 });
 const visible = new Set(w.toShow.map(f => f.rule + '|' + f.file + '|' + f.line));
-const toPrint = findings.filter(f =>
-  rowsOf(f).some(r => visible.has(r.rule + '|' + r.file + '|' + r.line)));
+// NON-DIVERGENCE STATES STILL HONOUR MUTES. They no longer enter the snapshot,
+// so prepare() never sees them. Config mutes and `odd-one-out: ok` comments
+// used to hide those layers; skipping the check would print them again.
+// IDs are assigned over every row, the same list the snapshot used to hold,
+// so a mute saved against an earlier run still matches.
+const unmutedState = new Set();
+{
+  // IDs first, mutes second: prepare() already counted divergence mutes, and
+  // these rows never reach it. Record the hidden states on `w` so diffHeader
+  // can still name them.
+  const identified = buildSnapshot({
+    detector: 'deps', root: ROOT, args: argv.slice(1), cfg: null,
+    findings: findings.flatMap(rowsOf),
+  });
+  let extraConfigMutes = 0;
+  for (const row of identified.findings) {
+    if (!row.meta || row.meta.kind === 'DIVERGENCE') continue;
+    if (cfg && (cfg.isMuted(row.id) || cfg.isMuted(row.unitId))) {
+      extraConfigMutes++;
+      continue;
+    }
+    let abs = null;
+    try {
+      abs = path.resolve(ROOT, row.file);
+      if (!fs.existsSync(abs)) abs = fs.existsSync(row.file) ? row.file : null;
+    } catch { abs = null; }
+    const reason = cfg && cfg.mutedByComment && abs ? cfg.mutedByComment(abs, row.line) : null;
+    if (reason) {
+      w.mutedByCommentList.push({ ...row, reason });
+      continue;
+    }
+    unmutedState.add(row.rule + '|' + row.file + '|' + row.line);
+  }
+  if (extraConfigMutes) w.snap.mutedCount = (w.snap.mutedCount || 0) + extraConfigMutes;
+}
+// On a differential run the counts line is enough for what is not a deviation.
+const toPrint = findings.filter(f => f.kind === 'DIVERGENCE'
+  ? rowsOf(f).some(r => visible.has(r.rule + '|' + r.file + '|' + r.line))
+  : (!w.diff || w.showAll) &&
+    rowsOf(f).some(r => unmutedState.has(r.rule + '|' + r.file + '|' + r.line)));
 
 // ---- 6. raport z gotową poprawką ----
 console.log(t('depsTitle'));
@@ -479,8 +523,12 @@ console.log(t('depsStats', classes.size, extCallers.size, wrappers.size));
 console.log(t('depsThresholds', MINVIA, MAXODD));
 const nOf = k => findings.filter(f => f.kind === k).length;
 console.log(t('depsCounts', nOf('DIVERGENCE'), nOf('MIGRATION'), nOf('TOO_LITTLE')));
-if (nOf('DIVERGENCE') === 0)
-  console.log(t('depsNoDivergence'));
+if (nOf('DIVERGENCE') === 0) {
+  // The longer sentence promises states below. Print it only when those
+  // states are actually in this report.
+  const statesBelow = toPrint.slice(0, TOP).some(f => f.kind !== 'DIVERGENCE');
+  console.log(t(statesBelow ? 'depsNoDivergence' : 'depsNoDivergenceAlone'));
+}
 diffHeader(w);
 // KEPT ON PURPOSE. maybeWriteSnapshot() printed this line and diffHeader() does
 // not, so the move would have quietly taken the thresholds-and-exclusions line
@@ -565,6 +613,7 @@ toPrint.slice(0, TOP).forEach((f, i) => {
 // does see all of it for the first time.
 const summary = summaryOf({
   actionable: snapFindings.length,
+  notApplicable: noGrounds,
   unreadable: unreadCount(),
 });
 console.log('');
