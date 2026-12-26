@@ -1,13 +1,15 @@
-// odd-one-out — funkcje wyzwalaczy i naprawa w pozniejszej migracji.
+// odd-one-out — trigger functions and repair in a later migration.
 //
-// PO CO OSOBNA WARSTWA. Golden pilnuje, ze migawka sie nie zmienia. Nie powie
-// jednak, DLACZEGO ma wygladac tak, a nie inaczej: liczba 2 w polu
-// skippedTriggerFunctions jest tam liczba, a nie zdaniem "trigger i event_trigger
-// sa wylaczone, a typ nieznany nie". Ta warstwa sprawdza zdania.
+// WHY A SEPARATE LAYER. Golden checks that the snapshot does not change. It
+// will not say WHY it should look this way rather than that: the number 2 in
+// skippedTriggerFunctions is a number there, not the sentence "trigger and
+// event_trigger are excluded, and an unknown type is not". This layer checks
+// the sentences.
 //
-// PROG, KTORY MA TU STAC NA ZAWSZE: wylaczenie funkcji wyzwalaczy nie moze zabrac
-// ani jednego zgloszenia o zwyklej funkcji. Gdyby regula kiedys zaczela pomijac
-// wszystko, czego typu nie zna, ten plik ma sie zrobic czerwony.
+// THE THRESHOLD THAT MUST STAND HERE FOREVER: excluding trigger functions must
+// not take away a single finding about an ordinary function. If the rule ever
+// starts skipping everything whose type it does not know, this file must turn
+// red.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,55 +41,55 @@ function snapshot(dir, name) {
   return { snap, status: r.status };
 }
 
-console.log('\nodd-one-out — typy funkcji i naprawa w pozniejszej migracji\n');
+console.log('\nodd-one-out — function types and repair in a later migration\n');
 
-// ---------------------------------------------------------------- 1. typy
+// ---------------------------------------------------------------- 1. types
 {
   const { out, status } = run('test/fixtures/sql-types');
   const names = [...out.matchAll(/^## \[\d+\] (\S+)/gm)].map(m => m[1]);
 
-  check('funkcja returns trigger nie jest odstepstwem',
-    !names.includes('public.widget_stamp'), 'widget_stamp poza lista');
-  check('funkcja returns event_trigger nie jest odstepstwem',
-    !names.includes('public.widget_watch'), 'widget_watch poza lista');
-  check('typ nieznany JEST zglaszany',
-    names.includes('public.widget_elsewhere'), 'deklaracji nie ma w katalogu');
-  check('zwykla funkcja nadal jest zglaszana  [PROG]',
+  check('a function returning trigger is not a deviation',
+    !names.includes('public.widget_stamp'), 'widget_stamp off the list');
+  check('a function returning event_trigger is not a deviation',
+    !names.includes('public.widget_watch'), 'widget_watch off the list');
+  check('an unknown type IS reported',
+    names.includes('public.widget_elsewhere'), 'declaration is not in the directory');
+  check('an ordinary function is still reported  [THRESHOLD]',
     names.includes('public.widget_delta'), 'returns void');
-  check('pominiete sa policzone, nie przemilczane',
+  check('skipped functions are counted, not passed over in silence',
     /skipped: 2 function/.test(out) || /pominietych: 2 funkcji/.test(out));
-  check('sa odstepstwa, wiec kod wyjscia 1', status === 1, 'exit ' + status);
+  check('there are deviations, so the exit code is 1', status === 1, 'exit ' + status);
 }
 
-// ---------------------------------------------------------------- 2. kolejnosc
+// ---------------------------------------------------------------- 2. order
 {
   const { out, status } = run('test/fixtures/sql-regrant');
   const names = [...out.matchAll(/^## \[\d+\] (\S+)/gm)].map(m => m[1]);
 
-  check('nadanie PO odebraniu liczy sie jako naprawa',
+  check('a grant AFTER the revoke counts as a repair',
     !names.includes('public.gadget_touch') && /0004_regrant_touch\.sql/.test(out));
-  check('nadanie PRZED odebraniem naprawa NIE jest',
-    names.includes('public.gadget_probe'), 'gadget_probe zostaje odstepstwem');
-  check('naprawione pozniej ma wlasna sekcje',
+  check('a grant BEFORE the revoke is NOT a repair',
+    names.includes('public.gadget_probe'), 'gadget_probe remains a deviation');
+  check('fixed later has its own section',
     /FIXED IN A LATER MIGRATION|NAPRAWIONE W POZNIEJSZEJ MIGRACJI/.test(out));
-  check('jedno odstepstwo zostalo, wiec kod wyjscia 1', status === 1, 'exit ' + status);
+  check('one deviation remains, so the exit code is 1', status === 1, 'exit ' + status);
 }
 
-// ------------------------------------------------- 3. kod wyjscia bez odstepstw
+// ------------------------------------------------- 3. exit code with no remaining deviations
 //
-// Sedno zmiany na 0.2.0: katalog, w ktorym KAZDE zgloszenie jest juz naprawione
-// pozniejsza migracja, ma konczyc sie zerem. Czerwone budowanie na rzeczy
-// naprawionej uczy wylaczac narzedzie.
+// The heart of the 0.2.0 change: a directory in which EVERY finding is already
+// repaired by a later migration must finish with zero. A red build over
+// something already repaired teaches people to switch the tool off.
 {
   const { snap, status } = snapshot('test/fixtures/sql-regrant', 'regrant');
-  check('naprawione pozniej nie idzie do migawki',
+  check('fixed later does not go into the snapshot',
     (snap.findings || []).every(f => f.anchor !== 'public.gadget_touch'),
-    (snap.findings || []).length + ' znalezisk w migawce');
-  check('licznik naprawionych pozniej jest w migawce',
+    (snap.findings || []).length + ' findings in the snapshot');
+  check('the fixed-later counter is in the snapshot',
     snap.counts.fixedInALaterMigration === 1, 'fixedInALaterMigration=' + snap.counts.fixedInALaterMigration);
-  check('populacja nadal opisuje calosc',
+  check('the population still describes the whole',
     snap.counts.withoutGrant === 2, 'withoutGrant=' + snap.counts.withoutGrant);
-  check('migawka zapisana, przebieg zakonczony', typeof status === 'number');
+  check('snapshot written, run finished', typeof status === 'number');
 }
 
 console.log('');

@@ -10,7 +10,7 @@
 
 <sub>Claude Code plugin · MCP server · GitHub Action · Node 18+ · Linux and Windows</sub>
 
-[Quick Start](#quick-start) · [GitHub Action](#github-action) · [MCP](#mcp) · [Reference](docs/reference.md) · [Polski](README.pl.md)
+[Quick Start](#quick-start) · [GitHub Action](#github-action) · [MCP](#mcp) · [Reference](docs/reference.md) · [Polish](README.pl.md)
 
 ![odd-one-out js . catching persistDraft on a notes page](https://raw.githubusercontent.com/wojnarowicz-dev/odd-one-out/master/docs/demo.svg)
 
@@ -156,6 +156,6 @@ npx odd-one-out js . --format sarif
 
 The full manual — detectors, muting, ranking, measurements, and limitations — lives in [docs/reference.md](docs/reference.md).
 
-*Polska wersja: [README.pl.md](README.pl.md) · [docs/reference.pl.md](docs/reference.pl.md).*
+*Polish version: [README.pl.md](README.pl.md) · [docs/reference.pl.md](docs/reference.pl.md).*
 
 Related MIT tools: [looks-clean](https://github.com/wojnarowicz-dev/looks-clean), [said-vs-done](https://github.com/wojnarowicz-dev/said-vs-done), [supadrift](https://github.com/wojnarowicz-dev/supadrift). History: [CHANGELOG.md](CHANGELOG.md).

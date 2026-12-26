@@ -19,7 +19,7 @@ const LANG = String(valueOf(argv, 'lang', 'en')).toLowerCase() === 'pl' ? 'pl' :
 export const language = LANG;
 
 const S = {
-  // ---------- wspólne ----------
+  // ---------- shared ----------
   // NO --json MEANS NO BASELINE, which is a different sentence from the one
   // this key used to carry. It said "this detector keeps no baseline": true of
   // the detector then, false now that it reads the previous run like every
@@ -174,13 +174,13 @@ const S = {
   'saveBusy': { en: '  The file is locked by another process.', pl: '  Plik jest zablokowany przez inny proces.' },
   'saveDenied': { en: '  No permission to write there.', pl: '  Brak uprawnien do zapisu.' },
 
-  // ---------- populacja ----------
+  // ---------- population ----------
   'tooLittleData': { en: 'Too little code to speak of a convention: {0} occurrences, threshold {1}.', pl: 'Za malo kodu, by mowic o konwencji: {0} wystapien, prog {1}.' },
   'tooLittleDataHint': { en: '  Nothing is reported — the tool compares code to the rest of THIS project, and there is not enough of it yet. Come back when there are {0}.', pl: '  Nic nie zglaszam — narzedzie porownuje kod do reszty TEGO projektu, a jeszcze go za malo. Wroc, gdy bedzie ich {0}.' },
   'noSourcesFound': { en: 'No {0} files found in: {1}', pl: 'Nie znalazlem plikow {0} w: {1}' },
   'noSourcesHint': { en: '  Supported: Java (java, deps), JavaScript/TypeScript and HTML (js), SQL migrations (sql), Maven pom.xml (pom). Other languages are not read.', pl: '  Obslugiwane: Java (java, deps), JavaScript/TypeScript i HTML (js), migracje SQL (sql), pom.xml Mavena (pom). Innych jezykow nie czytam.' },
 
-  // ---------- sekcje zgłoszenia ----------
+  // ---------- finding sections ----------
   'javaWhatBody': {
     en: '     {0} is not called here, although {1} of the {2} places that call {3} on the same receiver do call it. These {4} do not:',
     pl: '     {0} nie jest tu wolane, choc {1} z {2} miejsc wolajacych {3} na tym samym odbiorniku je wola. Te {4} nie:',
@@ -225,7 +225,7 @@ const S = {
   'ageNewer': { en: '  -> NEWER, boost x{0}', pl: '  -> NOWSZE, podbicie x{0}' },
   'ageNotNewer': { en: '  -> not newer, no boost', pl: '  -> nie nowsze, bez podbicia' },
 
-  // ---------- różnica ----------
+  // ---------- diff ----------
   'diffTitle': { en: '# odd-one-out / diff between runs', pl: '# odd-one-out / diff miedzy uruchomieniami' },
   'diffDetector': { en: 'detector={0}  root={1}', pl: 'detektor={0}  root={1}' },
   'diffWhen': { en: 'previous={0}   now={1}', pl: 'poprzednio={0}   teraz={1}' },
@@ -341,9 +341,9 @@ const S = {
 export const messages = S;
 
 export function t(key, ...args) {
-  const wpis = S[key];
-  if (!wpis) return '[[' + key + ']]';          // missing klucza widać od razu
-  let out = wpis[LANG] !== undefined ? wpis[LANG] : wpis.en;
+  const entry = S[key];
+  if (!entry) return '[[' + key + ']]';          // a missing key is visible at once
+  let out = entry[LANG] !== undefined ? entry[LANG] : entry.en;
   args.forEach((a, i) => { out = out.split('{' + i + '}').join(String(a)); });
   return out;
 }

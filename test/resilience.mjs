@@ -69,7 +69,7 @@ const dir = n => {
 };
 
 /** An undamaged copy of a fixture, for the control run. */
-const pristine = (name, det = 'java') => [det, copyFixture(name, dir('zdrowy-' + name))];
+const pristine = (name, det = 'java') => [det, copyFixture(name, dir('healthy-' + name))];
 
 function run(args) {
   const r = spawnSync(process.execPath, [CLI, ...args],
@@ -94,17 +94,17 @@ const scenario = (name, damage, build, speaks, control, expectExit = null) =>
 // clean by whichever detector it happened to run. These three scenarios existed
 // and passed throughout, because they checked the SENTENCE and never the number.
 scenario('empty directory (java)', 'nothing to read at all',
-  () => ['java', dir('pusty-java')],
+  () => ['java', dir('empty-java')],
   ['No .java files'],
   () => pristine('java'), 2);
 
 scenario('empty directory (sql)', 'nothing to read at all',
-  () => ['sql', dir('pusty-sql')],
+  () => ['sql', dir('empty-sql')],
   ['No .sql files'],
   () => pristine('sql', 'sql'), 2);
 
 scenario('empty directory (deps)', 'nothing to read at all',
-  () => ['deps', dir('pusty-deps')],
+  () => ['deps', dir('empty-deps')],
   ['No .java'],
   () => pristine('deps', 'deps'), 2);
 
@@ -125,7 +125,7 @@ scenario('a parse error, and findings all the same', 'one file will not parse, t
 
 scenario('binary junk in a .java file', 'one source file is not source at all',
   () => {
-    const d = copyFixture('java', dir('smiec-java'));
+    const d = copyFixture('java', dir('junk-java'));
     const junk = Buffer.alloc(2048);
     for (let i = 0; i < junk.length; i++) junk[i] = (i * 37) % 256;
     fs.writeFileSync(path.join(d, 'Broken.java'), junk);
@@ -136,7 +136,7 @@ scenario('binary junk in a .java file', 'one source file is not source at all',
 
 scenario('truncated source file', 'a class that stops mid-method',
   () => {
-    const d = copyFixture('java', dir('uciety-java'));
+    const d = copyFixture('java', dir('truncated-java'));
     const s = fs.readFileSync(path.join(d, 'Player.java'), 'utf8');
     fs.writeFileSync(path.join(d, 'Half.java'), s.slice(0, Math.floor(s.length / 2)));
     return ['java', d];
@@ -149,7 +149,7 @@ scenario('non-UTF-8 source (cp1250)', 'bytes that are not valid UTF-8',
     const d = copyFixture('java', dir('cp1250-java'));
     // Windows-1250 bytes for a Polish comment; 0x9c 0xe6 0xb3 0xea are not
     // valid UTF-8 and Node replaces each with U+FFFD when read as utf8.
-    const head = Buffer.from('package fixture;\n\n// zapisano w cp1250: ', 'utf8');
+    const head = Buffer.from('package fixture;\n\n// saved in cp1250: ', 'utf8');
     const bytes = Buffer.from([0x9c, 0xe6, 0xb3, 0xea, 0x0a]);
     const tail = Buffer.from('\npublic class Cp1250 {\n    public void a() { }\n}\n', 'utf8');
     fs.writeFileSync(path.join(d, 'Cp1250.java'), Buffer.concat([head, bytes, tail]));
@@ -160,7 +160,7 @@ scenario('non-UTF-8 source (cp1250)', 'bytes that are not valid UTF-8',
 
 scenario('unreadable source file', 'read permission denied',
   () => {
-    const d = copyFixture('java', dir('bez-prawa'));
+    const d = copyFixture('java', dir('no-permission'));
     const target = path.join(d, 'Locked.java');
     fs.copyFileSync(path.join(d, 'Player.java'), target);
     if (process.platform === 'win32') {
@@ -196,49 +196,49 @@ scenario('unreadable source file', 'read permission denied',
 // about a healthy comparison is subtracted.
 scenario('truncated snapshot to diff against', 'previous run cut in half',
   () => {
-    const d = copyFixture('java', dir('uciety-zapis'));
-    const snap = path.join(d, 'zapis.json');
+    const d = copyFixture('java', dir('truncated-snapshot'));
+    const snap = path.join(d, 'snapshot.json');
     fs.writeFileSync(snap, '{\n  "version": 1,\n  "detector": "java",\n  "findings": [\n    {"id": "abc');
     return ['java', d, '--json', snap];
   },
   ['could not be read', 'nie da sie odczytac', 'unreadable'],
   () => {
-    const d = copyFixture('java', dir('zdrowy-zapis'));
-    const snap = path.join(d, 'zapis.json');
+    const d = copyFixture('java', dir('healthy-snapshot'));
+    const snap = path.join(d, 'snapshot.json');
     run(['java', d, '--json', snap]);          // a real previous run
     return ['java', d, '--json', snap];
   });
 
 scenario('snapshot from a future version', 'a version the tool does not know',
   () => {
-    const d = copyFixture('java', dir('przyszly-zapis'));
-    const snap = path.join(d, 'zapis.json');
+    const d = copyFixture('java', dir('future-snapshot'));
+    const snap = path.join(d, 'snapshot.json');
     fs.writeFileSync(snap, JSON.stringify(
       { version: 999, tool: 'odd-one-out', detector: 'java', findings: [] }));
     return ['java', d, '--json', snap];
   },
   ['could not be read', 'nie da sie odczytac', 'unreadable'],
   () => {
-    const d = copyFixture('java', dir('zdrowy-zapis2'));
-    const snap = path.join(d, 'zapis.json');
+    const d = copyFixture('java', dir('healthy-snapshot2'));
+    const snap = path.join(d, 'snapshot.json');
     run(['java', d, '--json', snap]);
     return ['java', d, '--json', snap];
   });
 
 scenario('--json points at a directory', 'the snapshot cannot be written',
   () => {
-    const d = copyFixture('java', dir('zapis-katalog'));
-    return ['java', d, '--json', dir('to-jest-katalog')];
+    const d = copyFixture('java', dir('snapshot-dir'));
+    return ['java', d, '--json', dir('this-is-a-directory')];
   },
   ['EISDIR', 'that is a directory', 'to jest katalog'],
   () => {
-    const d = copyFixture('java', dir('zapis-plik'));
-    return ['java', d, '--json', path.join(d, 'zapis.json')];
+    const d = copyFixture('java', dir('snapshot-file'));
+    return ['java', d, '--json', path.join(d, 'snapshot.json')];
   });
 
 scenario('root does not exist', 'the scanned path is not there',
-  () => ['java', path.join(TMP, 'nie-ma-mnie')],
-  ['nie-ma-mnie'],
+  () => ['java', path.join(TMP, 'no-such-path')],
+  ['no-such-path'],
   () => pristine('java'));
 
 // ---------------------------------------------------------------- run
@@ -293,8 +293,8 @@ for (const r of rows) console.log('  ' + r.state.padEnd(7) + r.name.padEnd(34) +
 let propertyFailed = false;
 {
   const { writeSnapshot } = await import('../src/snapshot.mjs');
-  const d = dir('wlasnosc-zapisu');
-  const target = path.join(d, 'zapis.json');
+  const d = dir('write-property');
+  const target = path.join(d, 'snapshot.json');
   const good = { version: 1, tool: 'odd-one-out', detector: 'java', root: d, args: [], counts: {}, findings: [] };
 
   writeSnapshot(target, good);
@@ -303,9 +303,9 @@ let propertyFailed = false;
   // block the temp path this process would use
   fs.mkdirSync(path.join(d, '.' + path.basename(target) + '.tmp-' + process.pid));
 
-  const kod = process.exitCode;
-  const result = writeSnapshot(target, { ...good, findings: [{ id: 'nowe' }] });
-  process.exitCode = kod;                       // the suite decides its own code
+  const previousExit = process.exitCode;
+  const result = writeSnapshot(target, { ...good, findings: [{ id: 'new' }] });
+  process.exitCode = previousExit;                       // the suite decides its own code
 
   const after = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
   const survived = after === before;

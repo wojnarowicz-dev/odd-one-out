@@ -1,4 +1,4 @@
--- Nadanie PRZED odebraniem. Mapa pamietajaca tylko pierwsze nadanie widziala
--- wlasnie to i uznawala, ze pozniejszej naprawy nie ma.
+-- Grant BEFORE the revoke. A map that remembered only the first grant saw
+-- exactly this and decided there was no later repair.
 create or replace function public.gadget_touch() returns void language sql as $$ select 1 $$;
 grant execute on function public.gadget_touch() to service_role;

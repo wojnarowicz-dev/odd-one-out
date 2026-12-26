@@ -102,14 +102,14 @@ let parsed = 0;
 // The scope is per file, not per block — shadowing is rare and deliberately
 // ignored; a wrong type guess yields the same outcome as no type at all, the
 // "?" item.
-const TYPY = String(flag('types', 'on')) !== 'off';
-const exprTypes = new Map();   // znormalizowane wyrazenie -> typ (caly projekt)
+const TYPES = String(flag('types', 'on')) !== 'off';
+const exprTypes = new Map();   // normalised expression -> type (whole project)
 
 const bareType = t => String(t).replace(/<.*/s, '').replace(/\[\]/g, '').trim();
 const norm = s => s.replace(/\s+/g, '');
 
 // first pass: expression -> type map for the whole project
-if (TYPY) {
+if (TYPES) {
   for (const file of files) {
     const src = readSource(file);
     const tree = parser.parse(src);
@@ -140,7 +140,7 @@ for (const file of files) {
 
   // declarations in this file: name -> type
   const varTypes = new Map();
-  if (TYPY) {
+  if (TYPES) {
     const collectDeclarations = (node) => {
       if (node.type === 'local_variable_declaration' || node.type === 'field_declaration') {
         const t = node.childForFieldName('type');
@@ -180,7 +180,7 @@ for (const file of files) {
   // It stays as an option: in code that passes handles between variables more
   // often, the balance may go the other way.
   const ALIASES = String(flag('aliases', 'off')) === 'on';
-  const alias = new Map();       // name -> name kanoniczna
+  const alias = new Map();       // name -> canonical name
   const declarations = new Map();  // name -> [{unit, start, end}]
 
   // SCOPES, NOT THE BARE NAME. A file-wide "name -> unit" map is wrong:
@@ -221,12 +221,12 @@ for (const file of files) {
   }
 
   // the declaration that encloses this call; with several, take the narrowest
-  const declaringUnitFor = (name, poz) => {
+  const declaringUnitFor = (name, pos) => {
     const list = declarations.get(name);
     if (!list) return null;
     let best = null;
     for (const d of list) {
-      if (poz < d.start || poz > d.end) continue;
+      if (pos < d.start || pos > d.end) continue;
       if (!best || (d.end - d.start) < (best.end - best.start)) best = d;
     }
     return best ? best.unit : null;
@@ -234,13 +234,13 @@ for (const file of files) {
 
   const canonical = (n) => {
     let x = n, i = 0;
-    while (alias.has(x) && i++ < 8) x = alias.get(x);   // licznik chroni przed cyklem x=y, y=x
+    while (alias.has(x) && i++ < 8) x = alias.get(x);   // the counter guards against a cycle x=y, y=x
     return x;
   };
 
   // RECEIVER CREATED IN THIS VERY UNIT (signal 2). Collected before the main
   // pass, because `new X()` may stand after the calls as well as before them.
-  const createdInUnit = new Map();   // "line:kind" -> Set(nazw)
+  const createdInUnit = new Map();   // "line:kind" -> Set(names)
   {
     const collectCreated = (node, unit) => {
       if (FUNC_LIKE.has(node.type)) {
@@ -269,11 +269,11 @@ for (const file of files) {
   }
 
   const receiverType = (obj, recvText) => {
-    if (!TYPY) return null;
+    if (!TYPES) return null;
     if (!obj) return null;
     if (obj.type === 'identifier') {
       if (varTypes.has(obj.text)) return varTypes.get(obj.text);
-      if (/^[A-Z]/.test(obj.text)) return obj.text;      // wywolanie statyczne
+      if (/^[A-Z]/.test(obj.text)) return obj.text;      // static call
       return null;
     }
     return exprTypes.get(recvText) || null;
@@ -307,7 +307,7 @@ for (const file of files) {
             file,
             unitLine: unitForCall ? unitForCall.line : 0,
             unitKind: unitForCall ? unitForCall.kind : 'top',
-            recv, typ: receiverType(obj, recv), items: new Map(),
+            recv, typeName: receiverType(obj, recv), items: new Map(),
             freshlyCreated: (createdInUnit.get(
               (unitForCall ? unitForCall.line + ':' + unitForCall.kind : 'top')) || new Set()).has(recv),
           };
@@ -315,7 +315,7 @@ for (const file of files) {
         }
         // The item carries the receiver type: MediaPlayer#setOnError is not the
         // same as MediaControl#setOnEndOfMedia. An unresolved type gives "?".
-        const item = TYPY ? (u.typ || '?') + '#' + nm.text : nm.text;
+        const item = TYPES ? (u.typeName || '?') + '#' + nm.text : nm.text;
         if (!u.items.has(item)) u.items.set(item, []);
         u.items.get(item).push(nm.startPosition.row + 1);
       }
@@ -521,9 +521,9 @@ const s3 = r => isConfigCall(r.A) && isConfigCall(r.B);
 const s2 = u => u.freshlyCreated === true;
 
 function sieved(r, u) {
-  if (FILTER.has('1') && s1(r)) return 'setter obok settera';
-  if (FILTER.has('3') && s3(r)) return 'obie ustawiaja stan';
-  if (FILTER.has('2') && u && s2(u)) return 'odbiornik utworzony w tej jednostce';
+  if (FILTER.has('1') && s1(r)) return 'setter next to setter';
+  if (FILTER.has('3') && s3(r)) return 'both set state';
+  if (FILTER.has('2') && u && s2(u)) return 'receiver created in this unit';
   return null;
 }
 

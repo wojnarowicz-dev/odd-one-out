@@ -40,10 +40,10 @@ function toRegExp(pattern) {
     if (c === '*') {
       if (pattern[i + 1] === '*') {
         i++;
-        if (pattern[i + 1] === '/') { i++; out += '(?:.*/)?'; }  // **/ = zero lub wiecej segmentow
+        if (pattern[i + 1] === '/') { i++; out += '(?:.*/)?'; }  // **/ = zero or more segments
         else out += '.*';
       } else {
-        out += '[^/]*';                                          // * = w obrebie jednego segmentu
+        out += '[^/]*';                                          // * = within a single segment
       }
     } else if (META.includes(c)) {
       out += '\\' + c;
@@ -63,7 +63,7 @@ export function loadConfig(argv = [], root = process.cwd()) {
       try {
         const p = path.join(dir, CONFIG_NAME);
         if (fs.existsSync(p)) { file = p; break; }
-      } catch { /* katalog moze nie istniec */ }
+      } catch { /* the directory may not exist */ }
     }
   }
 
@@ -91,7 +91,7 @@ export function loadConfig(argv = [], root = process.cwd()) {
   }
 
   const norm = p => String(p).replace(/\\/g, '/');
-  const fileLinesCache = new Map();   // pathArg -> lines pliku (albo null, gdy nieczytelny)
+  const fileLinesCache = new Map();   // pathArg -> file lines (or null when unreadable)
 
   return {
     file,

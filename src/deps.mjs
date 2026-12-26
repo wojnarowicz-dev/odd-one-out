@@ -23,8 +23,8 @@ import { summaryOf, exitCodeFor } from './summary.mjs';
 const argv = process.argv.slice(2);
 const ROOT = argv[0];
 const flag = makeFlag(argv);
-const MINVIA = +flag('minvia', 5);   // count klas musi iść przez warstwę, by to była konwencja
-const MAXODD = +flag('maxodd', 3);   // ilu odstających jeszcze zgłaszamy (więcej = to nie rozjazd)
+const MINVIA = +flag('minvia', 5);   // how many classes must go through the layer for it to be a convention
+const MAXODD = +flag('maxodd', 3);   // how many outliers we still report (more = this is not a divergence)
 const TOP = +flag('top', 10);
 
 const { loadConfig } = await import('./config.mjs');
@@ -93,7 +93,7 @@ for (const file of sources.java) {
   const imports = new Map();
   const starPkgs = [];
   const methods = [];        // {name, isPublic, sig, line, calls:[{type,method,line,text}]}
-  const calls = [];          // wszystkie statyczne wywołania Typ.metoda w pliku
+  const calls = [];          // every static Type.method call in the file
 
   const collectCalls = (node, sink) => {
     if (node.type === 'method_invocation') {
@@ -154,8 +154,8 @@ for (const file of sources.js) {
   const tree = parserJs.parse(src);
 
   const relPath = path.relative(ROOT, file).replace(/\\/g, '/');
-  const targets = new Map();     // "#nazwaLokalna" -> id modulu (projekt) albo specyfikator (zewn.)
-  const exportedName = new Map();     // nazwaLokalna -> name eksportowana (przy aliasach)
+  const targets = new Map();     // "#localName" -> module id (project) or specifier (external)
+  const exportedName = new Map();     // localName -> exported name (when aliased)
   const methods = [];
   const calls = [];
 
@@ -166,9 +166,9 @@ for (const file of sources.js) {
     return path.relative(ROOT, abs).replace(/\\/g, '/');
   };
 
-  const recordImport = (lokalna, eksportowana, spec) => {
-    targets.set('#' + lokalna, importTarget(spec));
-    exportedName.set(lokalna, eksportowana || lokalna);
+  const recordImport = (localName, exported, spec) => {
+    targets.set('#' + localName, importTarget(spec));
+    exportedName.set(localName, exported || localName);
   };
 
   const collectJsCalls = (node, sink) => {
@@ -198,8 +198,8 @@ for (const file of sources.js) {
   // 1. imports — static and dynamic (`const { x } = await import('...')`)
   const collectImports = (node) => {
     if (node.type === 'import_statement') {
-      const zrodlo = node.childForFieldName('source');
-      const spec = zrodlo ? zrodlo.text.slice(1, -1) : null;
+      const sourceNode = node.childForFieldName('source');
+      const spec = sourceNode ? sourceNode.text.slice(1, -1) : null;
       if (spec) {
         const wIdent = (n) => {
           if (n.type === 'import_specifier') {
@@ -238,17 +238,17 @@ for (const file of sources.js) {
   };
   collectImports(tree.rootNode);
 
-  // 2. publiczne metody modulu = funkcje eksportowane
+  // 2. public methods of the module = exported functions
   const collectFunctions = (node) => {
     if (node.type === 'function_declaration') {
       const nm = node.childForFieldName('name');
       const body = node.childForFieldName('body');
-      const eksportowana = node.parent && node.parent.type === 'export_statement';
+      const exported = node.parent && node.parent.type === 'export_statement';
       const inner = [];
       if (body) collectJsCalls(body, inner);
       if (nm) methods.push({
         name: nm.text,
-        isPublic: !!eksportowana,
+        isPublic: !!exported,
         sig: src.slice(node.startIndex, body ? body.startIndex : node.endIndex).replace(/\s+/g, ' ').trim(),
         line: node.startPosition.row + 1,
         calls: inner,
@@ -267,7 +267,7 @@ for (const file of sources.js) {
 
 const isProject = f => classes.has(f);
 function resolve(c, name) {
-  if (c.targets && c.targets.has(name)) return c.targets.get(name);   // JS: #name -> modul
+  if (c.targets && c.targets.has(name)) return c.targets.get(name);   // JS: #name -> module
   if (c.imports.has(name)) return c.imports.get(name);
   const same = c.pkg + '.' + name;
   if (classes.has(same)) return same;
@@ -275,7 +275,7 @@ function resolve(c, name) {
   return null;
 }
 
-// ---- 1. kto woła jaką operację zewnętrzną wprost ----
+// ---- 1. who calls which external operation directly ----
 const extCallers = new Map();   // "T#m" -> Map(fqn -> [{line,text,file}])
 // ---- 2. who calls which method of a project class ----
 const projCallers = new Map();  // "Fqn#m" -> Set(fqn)
@@ -309,8 +309,8 @@ for (const c of classes.values()) {
 //      movePathWithRetry ⊃ "move", readStringUtf8WithRetry ⊃ "readString",
 //      but resolveAnchorVideoMediaPath ⊅ "readAllLines".
 //   2. THINNESS — a wrapper does not do many other external things beside it.
-const NAME_MIN = 4;      // krótsze nazwy (get, put, of) są za pospolite, by cokolwiek znaczyć
-const MAX_OTHER_OPS = 6; // count innych operacji zewn. metoda może wołać, wciąż będąc opakowaniem
+const NAME_MIN = 4;      // shorter names (get, put, of) are too common to mean anything
+const MAX_OTHER_OPS = 6; // how many other external operations a method may call and still be a wrapper
 
 // A SECOND WAY TO RECOGNISE A WRAPPER, and the measurement that forced it.
 //
@@ -385,7 +385,7 @@ for (const c of classes.values()) {
   }
 }
 
-// ---- 4. rozjazdy ----
+// ---- 4. divergences ----
 const rel = f => path.relative(ROOT, f).replace(/\\/g, '/');
 const short = f => f.replace(/^com\.example\.main\.app\./, '');
 
@@ -427,7 +427,7 @@ for (const [op, wraps] of wrappers) {
 }
 findings.sort((a, b) => b.score - a.score);
 
-// ---- 5. przebieg, zapis i różnica wobec poprzedniego ----
+// ---- 5. run, snapshot, and diff against the previous run ----
 //
 // THIS DETECTOR HAD NO MEMORY. It used maybeWriteSnapshot(), which writes and
 // never reads, so every run listed the same deviations as if it had never seen
@@ -516,7 +516,7 @@ const toPrint = findings.filter(f => f.kind === 'DIVERGENCE'
   : (!w.diff || w.showAll) &&
     rowsOf(f).some(r => unmutedState.has(r.rule + '|' + r.file + '|' + r.line)));
 
-// ---- 6. raport z gotową poprawką ----
+// ---- 6. report with a ready-made fix ----
 console.log(t('depsTitle'));
 console.log(t('root') + ROOT);
 console.log(t('depsStats', classes.size, extCallers.size, wrappers.size));

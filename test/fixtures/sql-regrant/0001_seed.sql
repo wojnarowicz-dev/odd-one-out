@@ -1,4 +1,4 @@
--- Konwencja: trzy pary revoke+grant, tyle ile wymaga prog MINCONV.
+-- Convention: three revoke+grant pairs, as many as the MINCONV threshold requires.
 
 create or replace function public.alpha_one() returns void language sql as $$ select 1 $$;
 revoke all     on function public.alpha_one() from public, anon;

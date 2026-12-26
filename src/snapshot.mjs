@@ -84,9 +84,9 @@ export function buildSnapshot({ detector, root, args, counts, findings, cfg }) {
 
   let mutedCount = 0;
   if (cfg && cfg.mute && cfg.mute.size) {
-    const przed = withIds.length;
+    const before = withIds.length;
     withIds = withIds.filter(f => !cfg.isMuted(f.id) && !cfg.isMuted(f.unitId));
-    mutedCount = przed - withIds.length;
+    mutedCount = before - withIds.length;
   }
 
   return {

@@ -1,5 +1,5 @@
--- Konwencja tego katalogu: kto odbiera, ten nadaje EXECUTE w tym samym pliku.
--- Trzy pary, dokladnie tyle, ile wymaga prog MINCONV.
+-- Convention of this directory: whoever revokes also grants EXECUTE in the same file.
+-- Three pairs, exactly as many as the MINCONV threshold requires.
 
 create or replace function public.widget_alpha() returns void language sql as $$ select 1 $$;
 revoke all     on function public.widget_alpha() from public, anon;

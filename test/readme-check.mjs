@@ -37,9 +37,9 @@ const CONFIG = 'test/fixtures/golden.config.json';
 
 const INDENT = String.fromCharCode(10) + '           ';
 const results = [];
-const ok = (grupa, co, szczegol = '') => results.push({ state: 'OK', grupa, co, szczegol });
-const fail = (grupa, co, szczegol) => results.push({ state: 'FAIL', grupa, co, szczegol });
-const unverifiable = (grupa, co, reason) => results.push({ state: 'N/A', grupa, co, szczegol: reason });
+const ok = (group, what, detail = '') => results.push({ state: 'OK', group, what, detail });
+const fail = (group, what, detail) => results.push({ state: 'FAIL', group, what, detail });
+const unverifiable = (group, what, reason) => results.push({ state: 'N/A', group, what, detail: reason });
 
 const read = p => fs.readFileSync(p, 'utf8');
 const run = (args, opts = {}) => {
@@ -49,22 +49,22 @@ const run = (args, opts = {}) => {
   return { status: r.status, out: (r.stdout || '') + (r.stderr || '') };
 };
 
-// ---------------------------------------------------------------- pomocnicze
-function blokiKodu(text) {
+// ---------------------------------------------------------------- helpers
+function codeBlocks(text) {
   const lines = text.split(/\r?\n/);
-  const bloki = [];
+  const blocks = [];
   let w = false, buf = null;
   for (const l of lines) {
     if (/^\s*```/.test(l)) {
-      if (!w) { w = true; buf = []; } else { w = false; bloki.push(buf); }
+      if (!w) { w = true; buf = []; } else { w = false; blocks.push(buf); }
       continue;
     }
     if (w) buf.push(l);
   }
-  return bloki;
+  return blocks;
 }
 
-function tabele(text) {
+function tables(text) {
   const lines = text.split(/\r?\n/);
   const out = [];
   let cur = null, inCode = false;
@@ -85,10 +85,10 @@ const cells = (row) => row.trim().replace(/^\||\|$/g, '').split('|')
   .map(c => c.replace(/\([^)]*\)/g, '').trim());
 const numbersIn = (s) => (s.match(/\d+(?:[.,]\d+)?/g) || []).map(x => x.replace(',', '.'));
 
-// ---------------------------------------------------------------- 1. komendy
+// ---------------------------------------------------------------- 1. commands
 // Which subcommands and switches actually exist, read out of the running tool
 // rather than out of the source: the help screen is what a person is offered.
-const pomoc = run(['--help']).out;
+const helpText = run(['--help']).out;
 // A COMMAND EXISTS IF RUNNING IT DOES NOT SAY "unknown command". Reading the
 // help screen with a regular expression was the first version and it was wrong:
 // the pattern wanted "<" after the name, `pom` has "--pom" there, and the gate
@@ -100,7 +100,7 @@ function commandExists(sub) {
     commandCache.set(sub, !/Unknown command|Nieznane polecenie/i.test(run([sub]).out));
   return commandCache.get(sub);
 }
-const knownFlags = new Set([...pomoc.matchAll(/--([a-z][a-z-]*)/g)].map(m => m[1]));
+const knownFlags = new Set([...helpText.matchAll(/--([a-z][a-z-]*)/g)].map(m => m[1]));
 // switches documented in prose rather than in the options line
 for (const f of ['json', 'all', 'lang', 'config', 'update', 'accessors', 'wrapper',
   'types', 'aliases', 'stability', 'age', 'subsets', 'filter', 'only', 'scope',
@@ -108,11 +108,11 @@ for (const f of ['json', 'all', 'lang', 'config', 'update', 'accessors', 'wrappe
   knownFlags.add(f);
 
 const TOOL = /^(?:npx\s+odd-one-out|node\s+bin\/odd-one-out\.mjs|odd-one-out)\b/;
-const commands = new Map();          // komenda -> [pliki]
+const commands = new Map();          // command -> [files]
 for (const [file, page] of PAGES) {
   const text = read(page);
-  for (const blok of blokiKodu(text)) {
-    for (const l of blok) {
+  for (const block of codeBlocks(text)) {
+    for (const l of block) {
       const s = l.trim();
       if (!s || s.startsWith('#') || s.startsWith('//') || s.startsWith('+') || s.startsWith('-')) continue;
       if (!/^(npx|node|odd-one-out|npm|git|gh|mvn|winget|claude)\b/.test(s)) continue;
@@ -122,7 +122,7 @@ for (const [file, page] of PAGES) {
   }
 }
 
-// --------------------------------------------- 1a. czy czytelnik to w ogole ma
+// --------------------------------------------- 1a. does the reader even have this
 //
 // THIS GATE MEASURES IN THE CLONE. Every command above is run, or looked up,
 // HERE — in a repository where `test/fixtures/` exists and `src/` is the source
@@ -158,48 +158,48 @@ for (const [file, page] of PAGES) {
   const RUNTIME = /^\.?\/?\.odd-one-out\//;
   const SEP = /[/\\]/;
 
-  if (!shipped.size) fail('paczka', 'lista plikow paczki', 'npm pack nic nie zwrocil');
-  else ok('paczka', 'lista plikow paczki', shipped.size + ' plikow');
+  if (!shipped.size) fail('package', 'package file list', 'npm pack returned nothing');
+  else ok('package', 'package file list', shipped.size + ' files');
 
-  let dobrych = 0;
-  for (const [k, gdzie] of commands) {
-    const zrodlo = ' [' + [...new Set(gdzie)].join('+') + ']';
-    const polecenie = k.split(/\s+#/)[0].trim();
-    if (!TOOL.test(polecenie)) continue;
+  let good = 0;
+  for (const [k, where] of commands) {
+    const source = ' [' + [...new Set(where)].join('+') + ']';
+    const command = k.split(/\s+#/)[0].trim();
+    if (!TOOL.test(command)) continue;
 
-    const sciezki = polecenie.replace(TOOL, '').trim().split(/\s+/)
+    const paths = command.replace(TOOL, '').trim().split(/\s+/)
       .filter(a => a && !a.startsWith('-') && !a.startsWith('<') && a !== '.')
       .filter(a => SEP.test(a));
-    const poza = sciezki.filter(p => !RUNTIME.test(p) &&
+    const missingFromPackage = paths.filter(p => !RUNTIME.test(p) &&
       fs.existsSync(path.join(ROOT, p)) && !shipped.has(p) && !shipsDir(p));
 
-    if (poza.length)
-      fail('paczka', polecenie.slice(0, 46) + zrodlo,
-        poza.join(', ') + ' — jest w repozytorium i NIE jedzie w paczce, czytelnik tego nie ma');
-    else dobrych++;
+    if (missingFromPackage.length)
+      fail('package', command.slice(0, 46) + source,
+        missingFromPackage.join(', ') + ' — present in the repository and NOT shipped in the package, the reader does not have it');
+    else good++;
   }
-  ok('paczka', 'przyklady wskazuja na to, co czytelnik ma', dobrych + ' polecen');
+  ok('package', 'examples point at what the reader has', good + ' commands');
 }
 
-for (const [k, gdzie] of commands) {
-  const source = ' [' + [...new Set(gdzie)].join('+') + ']';
+for (const [k, where] of commands) {
+  const source = ' [' + [...new Set(where)].join('+') + ']';
   const withoutComment = k.split(/\s+#/)[0].trim();
 
   if (TOOL.test(withoutComment)) {
     const parts = withoutComment.replace(TOOL, '').trim().split(/\s+/).filter(Boolean);
     const sub = parts.find(c => !c.startsWith('-') && !c.startsWith('<'));
     if (sub && !commandExists(sub)) {
-      fail('komendy', withoutComment + source, 'polecenie "' + sub + '" nie istnieje — dyspozytor odpowiada "unknown command"');
+      fail('commands', withoutComment + source, 'command "' + sub + '" does not exist — the dispatcher answers "unknown command"');
       continue;
     }
-    const zle_flagi = parts.filter(c => c.startsWith('--'))
+    const badFlags = parts.filter(c => c.startsWith('--'))
       .map(c => c.replace(/^--/, '').split('=')[0])
       .filter(f => f && !knownFlags.has(f));
-    if (zle_flagi.length) {
-      fail('komendy', withoutComment + source, 'nieznane przelaczniki: ' + zle_flagi.join(', '));
+    if (badFlags.length) {
+      fail('commands', withoutComment + source, 'unknown switches: ' + badFlags.join(', '));
       continue;
     }
-    ok('komendy', withoutComment + source, sub ? 'polecenie i przelaczniki istnieja' : 'przelaczniki istnieja');
+    ok('commands', withoutComment + source, sub ? 'command and switches exist' : 'switches exist');
     continue;
   }
 
@@ -207,148 +207,148 @@ for (const [k, gdzie] of commands) {
     const script = withoutComment.split(/\s+/)[2];
     const pkg = JSON.parse(read(path.join(ROOT, 'package.json')));
     if (!pkg.scripts || !pkg.scripts[script])
-      fail('komendy', withoutComment + source, 'brak skryptu "' + script + '" w package.json');
-    else ok('komendy', withoutComment + source, 'skrypt istnieje');
+      fail('commands', withoutComment + source, 'no script "' + script + '" in package.json');
+    else ok('commands', withoutComment + source, 'script exists');
     continue;
   }
   if (/^npm\s+(test|start|install|i)\b/.test(withoutComment)) {
     const pkg = JSON.parse(read(path.join(ROOT, 'package.json')));
     const s = withoutComment.split(/\s+/)[1];
     if ((s === 'test' || s === 'start') && !(pkg.scripts && pkg.scripts[s]))
-      fail('komendy', withoutComment + source, 'brak skryptu "' + s + '"');
-    else ok('komendy', withoutComment + source, 'polecenie npm istnieje');
+      fail('commands', withoutComment + source, 'no script "' + s + '"');
+    else ok('commands', withoutComment + source, 'npm command exists');
     continue;
   }
-  unverifiable('komendy', withoutComment + source, 'nie jest poleceniem tego narzedzia (git/gh/mvn/winget/claude)');
+  unverifiable('commands', withoutComment + source, 'not a command of this tool (git/gh/mvn/winget/claude)');
 }
 
-// Dowod, ze CLI naprawde dziala, a nie tylko ze nazwy sie zgadzaja.
+// Proof that the CLI actually runs, not only that the names match.
 {
   const r = run(['java', 'test/fixtures/java', '--config', CONFIG]);
-  if (r.status === 0 || r.status === 1) ok('komendy', 'przebieg na wzorcu', 'kod ' + r.status);
-  else fail('komendy', 'przebieg na wzorcu', 'kod ' + r.status);
+  if (r.status === 0 || r.status === 1) ok('commands', 'run on the fixture', 'exit ' + r.status);
+  else fail('commands', 'run on the fixture', 'exit ' + r.status);
 }
 
-// ---------------------------------------------------------------- 2. liczby
-// Domyslne progi wypisane w pomocy wobec tego, co narzedzie naprawde robi.
+// ---------------------------------------------------------------- 2. numbers
+// Default thresholds printed in the help against what the tool actually does.
 {
-  const inTheHelp = pomoc.match(/--minsup (\d+) --minconf ([\d.]+) --maxviol (\d+) --top (\d+)/);
+  const inTheHelp = helpText.match(/--minsup (\d+) --minconf ([\d.]+) --maxviol (\d+) --top (\d+)/);
   const theRun = run(['java', 'test/fixtures/java', '--config', CONFIG]).out;
   const inTheRun = theRun.match(/minsup=(\d+) minconf=([\d.]+) maxviol=(\d+)/);
-  if (!inTheHelp) fail('liczby', 'progi domyslne w pomocy', 'nie znalazlem ich w pomocy');
-  else if (!inTheRun) fail('liczby', 'progi domyslne w przebiegu', 'przebieg ich nie wypisal');
+  if (!inTheHelp) fail('numbers', 'default thresholds in the help', 'did not find them in the help');
+  else if (!inTheRun) fail('numbers', 'default thresholds in the run', 'the run did not print them');
   else {
     const a = inTheHelp.slice(1, 4).join(','), b = inTheRun.slice(1, 4).join(',');
-    if (a === b) ok('liczby', 'progi domyslne', 'pomoc = przebieg: ' + a);
-    else fail('liczby', 'progi domyslne', 'pomoc mowi ' + a + ', przebieg robi ' + b);
+    if (a === b) ok('numbers', 'default thresholds', 'help = run: ' + a);
+    else fail('numbers', 'default thresholds', 'help says ' + a + ', the run does ' + b);
   }
 }
 
-// Kody wyjscia opisane w README wobec tego, co zwraca proces.
+// Exit codes described in the README against what the process returns.
 {
   const documented = /exit codes?|Kod wyjscia|Kod wyjścia|Kody wyjścia/i.test(read(EN) + '\n' + read(REF_EN));
-  const noFindings = run(['java', 'test/fixtures/java', '--config', CONFIG, '--only', 'nic-takiego']);
+  const noFindings = run(['java', 'test/fixtures/java', '--config', CONFIG, '--only', 'no-such-name']);
   const withFindings = run(['java', 'test/fixtures/java', '--config', CONFIG]);
-  const badPath = run(['java', 'nie-ma-takiego-katalogu']);
+  const badPath = run(['java', 'no-such-directory']);
   const agrees = noFindings.status === 0 && withFindings.status === 1 && badPath.status === 2;
-  if (!documented) unverifiable('liczby', 'kody wyjscia', 'README ich nie opisuje');
-  else if (agrees) ok('liczby', 'kody wyjscia 0/1/2', 'zmierzone: 0, 1, 2');
-  else fail('liczby', 'kody wyjscia 0/1/2',
-    'zmierzone: ' + noFindings.status + ', ' + withFindings.status + ', ' + badPath.status);
+  if (!documented) unverifiable('numbers', 'exit codes', 'the README does not describe them');
+  else if (agrees) ok('numbers', 'exit codes 0/1/2', 'measured: 0, 1, 2');
+  else fail('numbers', 'exit codes 0/1/2',
+    'measured: ' + noFindings.status + ', ' + withFindings.status + ', ' + badPath.status);
 }
 
-// Liczba detektorow wymieniona w pomocy wobec liczby modulow, ktore istnieja.
+// Number of detectors named in the help against the number of modules that exist.
 {
   const detectors = ['java', 'deps', 'pom', 'sql', 'js'].filter(commandExists);
   const missing = detectors.filter(d => {
     const m = { java: 'oddone.mjs', deps: 'deps.mjs', pom: 'pom.mjs', sql: 'sql.mjs', js: 'js.mjs' }[d];
     return m ? !fs.existsSync(path.join(ROOT, 'src', m)) : false;
   });
-  if (missing.length) fail('liczby', 'detektory z pomocy istnieja', 'brak modulow: ' + missing.join(', '));
-  else ok('liczby', 'detektory z pomocy istnieja', detectors.length + ': ' + detectors.join(', '));
+  if (missing.length) fail('numbers', 'detectors from the help exist', 'missing modules: ' + missing.join(', '));
+  else ok('numbers', 'detectors from the help exist', detectors.length + ': ' + detectors.join(', '));
 }
 
-// Liczby, ktorych w bosym klonie sprawdzic sie nie da — wypisane, nie pominiete.
+// Numbers that cannot be checked in a bare clone — listed, not skipped.
 const UNVERIFIABLE = [
-  ['trafnosc na projekcie autora (60%, 43%, 29%, 20%, 21%)',
-    'wymaga prywatnego repozytorium; ustaw OOO_VAA i uruchom npm run known-answers'],
-  ['tabele netty / JSON-java / spring-petclinic (100->79, 31->17, 7->2)',
-    'wymaga klonow; ustaw OOO_NETTY, OOO_JSONJAVA, OOO_PETCLINIC i uruchom npm run foreign'],
-  ['wynik mutacji (316 mutantow, 216 przezylo, 31,65%, 23,42%)',
-    'jeden plik to 118 minut; npm run mutation po npm install --no-save @stryker-mutator/core'],
-  ['118 minut przebiegu mutacji', 'to sam pomiar czasu, ktorego nie da sie sprawdzic taniej niz powtarzajac'],
-  ['PR-Miner: 18,1%', 'liczba z pracy z 2005 roku, nie z tego repozytorium'],
-  ['gestosc timeoutow (redash 43/1, prefect 38/1, certbot 5/1, sherlock 4/4)',
-    'wymaga czterech klonow, ktorych repozytorium nie wiezie'],
-  ['260 naruszen Pythona, 213 przezylo trzy lata',
-    'detektor jest na galezi python-postponed-unverified, nie na masterze'],
-  ['1% - 36,3% dla narzedzi komercyjnych', 'liczby producentow i raportu Tolly 2024, nie do zmierzenia tutaj'],
+  ['accuracy on the author\'s project (60%, 43%, 29%, 20%, 21%)',
+    'needs a private repository; set OOO_VAA and run npm run known-answers'],
+  ['netty / JSON-java / spring-petclinic tables (100->79, 31->17, 7->2)',
+    'needs clones; set OOO_NETTY, OOO_JSONJAVA, OOO_PETCLINIC and run npm run foreign'],
+  ['mutation result (316 mutants, 216 survived, 31.65%, 23.42%)',
+    'one file takes 118 minutes; npm run mutation after npm install --no-save @stryker-mutator/core'],
+  ['118 minutes of mutation run', 'this is a time measurement that cannot be checked more cheaply than by repeating it'],
+  ['PR-Miner: 18.1%', 'a number from a 2005 paper, not from this repository'],
+  ['timeout density (redash 43/1, prefect 38/1, certbot 5/1, sherlock 4/4)',
+    'needs four clones that the repository does not carry'],
+  ['260 Python violations, 213 survived three years',
+    'the detector is on the python-postponed-unverified branch, not on master'],
+  ['1% - 36.3% for commercial tools', 'vendor numbers and the Tolly 2024 report, not measurable here'],
 ];
-for (const [co, reason] of UNVERIFIABLE) unverifiable('liczby', co, reason);
+for (const [what, reason] of UNVERIFIABLE) unverifiable('numbers', what, reason);
 
-// ---------------------------------------------------------------- 3. odnosniki
+// ---------------------------------------------------------------- 3. links
 for (const [name, file] of PAGES) {
   const text = read(file);
-  const linki = [...text.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)]
+  const links = [...text.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)]
     .map(m => m[2]).filter(u => !/^https?:|^#|^mailto:/.test(u));
-  const missing = [...new Set(linki)].filter(u =>
+  const missing = [...new Set(links)].filter(u =>
     !fs.existsSync(path.join(path.dirname(file), u.split('#')[0])));
-  if (missing.length) fail('odnosniki', name, 'nie istnieja: ' + missing.join(', '));
-  else ok('odnosniki', name, [...new Set(linki)].length + ' wzglednych, wszystkie istnieja');
+  if (missing.length) fail('links', name, 'do not exist: ' + missing.join(', '));
+  else ok('links', name, [...new Set(links)].length + ' relative, all exist');
 }
 
-// ---------------------------------------------------------------- 4. przyklad
-// README pokazuje przykladowe zgloszenie JS. Format wyjscia zmienia sie
-// najczesciej i najciszej ze wszystkiego, wiec sprawdzamy go PRZEBIEGIEM.
+// ---------------------------------------------------------------- 4. example
+// The README shows a sample JS finding. Output format changes most often and
+// most quietly of anything, so we check it BY RUNNING the tool.
 {
   const output = run(['js', 'test/fixtures/js', '--config', CONFIG, '--lang', 'en']).out;
   const required = [
-    [/^## \[\d+\] \S+\s+—\s+\S+:\d+/m, 'naglowek zgloszenia js'],
-    [/^ {3}WHAT IS INCONSISTENT$/m, 'sekcja WHAT IS INCONSISTENT'],
-    [/^ {3}READY-MADE FIX \(not applied\)$/m, 'sekcja READY-MADE FIX'],
-    [/Called like a function/m, 'tresc WHAT IS INCONSISTENT dla js'],
-    [/^rule=orphan\b/m, 'angielska etykieta reguly orphan'],
+    [/^## \[\d+\] \S+\s+—\s+\S+:\d+/m, 'js finding header'],
+    [/^ {3}WHAT IS INCONSISTENT$/m, 'WHAT IS INCONSISTENT section'],
+    [/^ {3}READY-MADE FIX \(not applied\)$/m, 'READY-MADE FIX section'],
+    [/Called like a function/m, 'WHAT IS INCONSISTENT body for js'],
+    [/^rule=orphan\b/m, 'English orphan rule label'],
   ];
-  for (const [re, opis] of required) {
-    if (re.test(output)) ok('przyklad', opis, 'wypisane przez narzedzie');
-    else fail('przyklad', opis, 'README to pokazuje, narzedzie tego nie wypisuje');
+  for (const [re, label] of required) {
+    if (re.test(output)) ok('example', label, 'printed by the tool');
+    else fail('example', label, 'the README shows this, the tool does not print it');
   }
   const order = ['WHAT IS INCONSISTENT', 'READY-MADE FIX']
     .map(s => output.indexOf(s));
   if (order.every(i => i >= 0) && order[0] < order[1])
-    ok('przyklad', 'kolejnosc sekcji js', 'jak w README');
-  else fail('przyklad', 'kolejnosc sekcji js', 'inna niz w README');
+    ok('example', 'js section order', 'as in the README');
+  else fail('example', 'js section order', 'different from the README');
 
-  const wReadme = read(EN).match(/^## \[\d+\] \S+\s+—\s+\S+:\d+/m);
-  if (wReadme) ok('przyklad', 'README pokazuje ten ksztalt naglowka', wReadme[0].slice(0, 52) + '...');
-  else fail('przyklad', 'README pokazuje ten ksztalt naglowka', 'nie znalazlem go w README');
+  const inReadme = read(EN).match(/^## \[\d+\] \S+\s+—\s+\S+:\d+/m);
+  if (inReadme) ok('example', 'README shows this header shape', inReadme[0].slice(0, 52) + '...');
+  else fail('example', 'README shows this header shape', 'did not find it in the README');
 
   if (/persistDraft/.test(read(EN)) && /index\.html:21/.test(read(EN)))
-    ok('przyklad', 'README pokazuje zgloszenie persistDraft', 'index.html:21');
-  else fail('przyklad', 'README pokazuje zgloszenie persistDraft', 'brak persistDraft / index.html:21');
+    ok('example', 'README shows the persistDraft finding', 'index.html:21');
+  else fail('example', 'README shows the persistDraft finding', 'missing persistDraft / index.html:21');
 
   if (/^rule=orphan\b/m.test(read(EN)))
-    ok('przyklad', 'README pokazuje rule=orphan', 'zgodnie z przebiegiem en');
-  else fail('przyklad', 'README pokazuje rule=orphan', 'README nadal ma stara etykiete');
+    ok('example', 'README shows rule=orphan', 'matches the English run');
+  else fail('example', 'README shows rule=orphan', 'the README still has the old label');
 
   if (fs.existsSync(path.join(ROOT, 'docs', 'demo.svg')))
-    ok('przyklad', 'docs/demo.svg istnieje', 'osadzony w README');
-  else fail('przyklad', 'docs/demo.svg istnieje', 'README osadza demo, pliku nie ma');
+    ok('example', 'docs/demo.svg exists', 'embedded in the README');
+  else fail('example', 'docs/demo.svg exists', 'the README embeds the demo, the file is missing');
 
   const svg = fs.readFileSync(path.join(ROOT, 'docs', 'demo.svg'), 'utf8');
   if (/rule=orphan\b/.test(svg) && !/rule=sierota\b/.test(svg))
-    ok('przyklad', 'demo.svg pokazuje rule=orphan', 'zgodnie z README');
-  else fail('przyklad', 'demo.svg pokazuje rule=orphan', 'SVG nie zgadza sie z wyjsciem en');
+    ok('example', 'demo.svg shows rule=orphan', 'matches the README');
+  else fail('example', 'demo.svg shows rule=orphan', 'the SVG does not match the English output');
 
   const plOut = run(['js', 'test/fixtures/js', '--config', CONFIG, '--lang', 'pl']).out;
   if (/^regula=sierota\b/m.test(plOut))
-    ok('przyklad', 'polski przebieg drukuje regula=sierota', 'domyslna etykieta PL');
-  else fail('przyklad', 'polski przebieg drukuje regula=sierota', 'brak domyslnej etykiety PL');
+    ok('example', 'Polish run prints regula=sierota', 'default PL label');
+  else fail('example', 'Polish run prints regula=sierota', 'missing default PL label');
 
   const alias = run(['js', 'test/fixtures/js', '--config', CONFIG, '--lang', 'en', '--rule', 'sierota']);
   if ((alias.status === 0 || alias.status === 1) && /^rule=sierota\b/m.test(alias.out))
-    ok('przyklad', '--rule sierota nadal dziala po angielsku', 'alias przyjety');
-  else fail('przyklad', '--rule sierota nadal dziala po angielsku', 'kod ' + alias.status);
+    ok('example', '--rule sierota still works in English', 'alias accepted');
+  else fail('example', '--rule sierota still works in English', 'exit ' + alias.status);
 
   const customJson = path.join(ROOT, '.odd-one-out', 'readme-check-js-rule.json');
   fs.mkdirSync(path.dirname(customJson), { recursive: true });
@@ -358,55 +358,55 @@ for (const [name, file] of PAGES) {
   try { customRule = JSON.parse(fs.readFileSync(customJson, 'utf8')).findings[0].rule; } catch { /* missing snapshot */ }
   try { fs.unlinkSync(customJson); } catch { /* best effort */ }
   if ((custom.status === 0 || custom.status === 1) && /^rule=custom-label\b/m.test(custom.out) && customRule === 'orphan')
-    ok('przyklad', '--rule zmienia tylko etykiete', 'snapshot nadal orphan');
-  else fail('przyklad', '--rule zmienia tylko etykiete', 'rule=' + customRule + ' kod ' + custom.status);
+    ok('example', '--rule changes only the label', 'snapshot still orphan');
+  else fail('example', '--rule changes only the label', 'rule=' + customRule + ' exit ' + custom.status);
 }
 
-// Java nadal wypisuje ksztalt opisany w reference.md.
+// Java still prints the shape described in reference.md.
 {
   const output = run(['java', 'test/fixtures/java', '--config', CONFIG, '--lang', 'en']).out;
   const required = [
-    [/^## \[\d+\] .+ -> .+\s+sup=\d+\/\d+ conf=\d+% odd=\d+/m, 'naglowek reguly java sup/conf/odd'],
-    [/^ {3}HOW IT IS DONE ELSEWHERE$/m, 'sekcja HOW IT IS DONE ELSEWHERE'],
-    [/^\s+\+ \w+\.\w+\(/m, 'linia poprawki zaczynajaca sie od +'],
+    [/^## \[\d+\] .+ -> .+\s+sup=\d+\/\d+ conf=\d+% odd=\d+/m, 'java rule header sup/conf/odd'],
+    [/^ {3}HOW IT IS DONE ELSEWHERE$/m, 'HOW IT IS DONE ELSEWHERE section'],
+    [/^\s+\+ \w+\.\w+\(/m, 'fix line starting with +'],
   ];
-  for (const [re, opis] of required) {
-    if (re.test(output)) ok('przyklad', opis, 'wypisane przez narzedzie');
-    else fail('przyklad', opis, 'reference to pokazuje, narzedzie tego nie wypisuje');
+  for (const [re, label] of required) {
+    if (re.test(output)) ok('example', label, 'printed by the tool');
+    else fail('example', label, 'the reference shows this, the tool does not print it');
   }
-  const wRef = read(REF_EN).match(/^## \[\d+\] .+ sup=\d+\/\d+ conf=\d+% odd=\d+/m);
-  if (wRef) ok('przyklad', 'reference pokazuje ksztalt naglowka java', wRef[0].slice(0, 52) + '...');
-  else fail('przyklad', 'reference pokazuje ksztalt naglowka java', 'nie znalazlem go w docs/reference.md');
+  const inRef = read(REF_EN).match(/^## \[\d+\] .+ sup=\d+\/\d+ conf=\d+% odd=\d+/m);
+  if (inRef) ok('example', 'reference shows the java header shape', inRef[0].slice(0, 52) + '...');
+  else fail('example', 'reference shows the java header shape', 'did not find it in docs/reference.md');
 }
 
-// ---------------------------------------------------------------- 5. jezyki
+// ---------------------------------------------------------------- 5. languages
 function compareTables(label, enText, plText) {
-  const te = tabele(enText), tp = tabele(plText);
+  const te = tables(enText), tp = tables(plText);
   if (te.length !== tp.length) {
-    fail('jezyki', label + ' liczba tabel', 'EN ' + te.length + ', PL ' + tp.length);
+    fail('languages', label + ' table count', 'EN ' + te.length + ', PL ' + tp.length);
     return;
   }
   let matching = 0;
   for (let i = 0; i < te.length; i++) {
     const ke = te[i].map(cells), kp = tp[i].map(cells);
     if (ke[0].length !== kp[0].length) {
-      fail('jezyki', label + ' tabela ' + (i + 1), 'rozna liczba kolumn: EN ' + ke[0].length + ', PL ' + kp[0].length);
+      fail('languages', label + ' table ' + (i + 1), 'different column count: EN ' + ke[0].length + ', PL ' + kp[0].length);
       continue;
     }
     if (ke.length !== kp.length) {
-      fail('jezyki', label + ' tabela ' + (i + 1), 'rozna liczba wierszy: EN ' + ke.length + ', PL ' + kp.length);
+      fail('languages', label + ' table ' + (i + 1), 'different row count: EN ' + ke.length + ', PL ' + kp.length);
       continue;
     }
-    const rozne = [];
+    const diffs = [];
     for (let w = 0; w < ke.length; w++)
       for (let c = 0; c < ke[w].length; c++) {
         const a = numbersIn(ke[w][c]).join(','), b = numbersIn(kp[w][c]).join(',');
-        if (a !== b) rozne.push('w' + (w + 1) + 'k' + (c + 1) + ': EN[' + a + '] PL[' + b + ']');
+        if (a !== b) diffs.push('r' + (w + 1) + 'c' + (c + 1) + ': EN[' + a + '] PL[' + b + ']');
       }
-    if (rozne.length) fail('jezyki', label + ' tabela ' + (i + 1), rozne.slice(0, 3).join('  '));
+    if (diffs.length) fail('languages', label + ' table ' + (i + 1), diffs.slice(0, 3).join('  '));
     else matching++;
   }
-  if (matching) ok('jezyki', label + ' tabele o zgodnych liczbach', matching + ' z ' + te.length);
+  if (matching) ok('languages', label + ' tables with matching numbers', matching + ' of ' + te.length);
 }
 
 {
@@ -414,24 +414,24 @@ function compareTables(label, enText, plText) {
   compareTables('reference', read(REF_EN), read(REF_PL));
 }
 
-// ---------------------------------------------------------------- 5b. proza
-// TABELE TO NIE WSZYSTKO. Zepsucie liczby w prozie ("316 mutantow" -> "999")
-// przeszlo przez pierwsza wersje tej bramki bez sladu, bo porownywala tylko
-// tabele. Liczby w zdaniach porownujemy per rozdzial: oba dokumenty maja te sama
-// liste naglowkow, wiec rozdzial i-ty odpowiada rozdzialowi i-temu.
+// ---------------------------------------------------------------- 5b. prose
+// TABLES ARE NOT EVERYTHING. Breaking a number in prose ("316 mutants" -> "999")
+// passed the first version of this gate without a trace, because it compared
+// only tables. Numbers in sentences are compared per section: both documents
+// have the same list of headings, so section i corresponds to section i.
 //
-// Notacja jest inna po obu stronach — "11,581" i "18.1%" wobec "11 581" i
-// "18,1%" — wiec obie sa sprowadzane do jednej postaci, zanim cokolwiek sie
-// porowna. Nawiasy sa wycinane: "(the list ends at seven)" i "(lista krotsza niz
-// 10)" mowia to samo innymi liczbami, a to proza, nie deklaracja.
+// Notation differs on the two sides — "11,581" and "18.1%" against "11 581" and
+// "18,1%" — so both are reduced to one form before anything is compared.
+// Parentheses are stripped: "(the list ends at seven)" and "(lista krotsza niz
+// 10)" say the same thing with different numbers, and that is prose, not a claim.
 function sections(text) {
   const out = [];
-  let cur = { tytul: '(przed pierwszym naglowkiem)', body: [] };
+  let cur = { title: '(before the first heading)', body: [] };
   let inCode = false;
   for (const l of text.split(/\r?\n/)) {
     if (/^\s*```/.test(l)) { inCode = !inCode; continue; }
     if (inCode) continue;
-    if (/^#{2,3} /.test(l)) { out.push(cur); cur = { tytul: l, body: [] }; continue; }
+    if (/^#{2,3} /.test(l)) { out.push(cur); cur = { title: l, body: [] }; continue; }
     cur.body.push(l);
   }
   out.push(cur);
@@ -440,15 +440,15 @@ function sections(text) {
 
 function numbersOfSection(body) {
   let t = body.join(' ').replace(/\([^)]*\)/g, ' ');
-  t = t.replace(/(\d)[\u0020\u00a0,](\d{3})(?!\d)/g, '$1$2');   // tysiace: spacja albo przecinek
-  t = t.replace(/(\d),(\d{1,2})(?!\d)/g, '$1.$2');               // przecinek dziesietny
+  t = t.replace(/(\d)[\u0020\u00a0,](\d{3})(?!\d)/g, '$1$2');   // thousands: space or comma
+  t = t.replace(/(\d),(\d{1,2})(?!\d)/g, '$1.$2');               // decimal comma
   return (t.match(/\d+(?:\.\d+)?/g) || []).sort();
 }
 
 function compareSections(label, enText, plText) {
   const re = sections(enText), rp = sections(plText);
   if (re.length !== rp.length) {
-    fail('jezyki', label + ' liczba rozdzialow', 'EN ' + re.length + ', PL ' + rp.length);
+    fail('languages', label + ' section count', 'EN ' + re.length + ', PL ' + rp.length);
     return;
   }
   let matching = 0;
@@ -462,11 +462,11 @@ function compareSections(label, enText, plText) {
       remaining.splice(m, 1);
       return false;
     });
-    fail('jezyki', label + ' rozdzial ' + (k + 1) + ': ' + re[k].tytul.replace(/^#+ /, '').slice(0, 42),
-      (onlyEN.length ? 'tylko EN: ' + onlyEN.join(', ') + '   ' : '') +
-      (remaining.length ? 'tylko PL: ' + remaining.join(', ') : ''));
+    fail('languages', label + ' section ' + (k + 1) + ': ' + re[k].title.replace(/^#+ /, '').slice(0, 42),
+      (onlyEN.length ? 'EN only: ' + onlyEN.join(', ') + '   ' : '') +
+      (remaining.length ? 'PL only: ' + remaining.join(', ') : ''));
   }
-  if (matching) ok('jezyki', label + ' rozdzialy o zgodnych liczbach', matching + ' z ' + re.length);
+  if (matching) ok('languages', label + ' sections with matching numbers', matching + ' of ' + re.length);
 }
 
 {
@@ -474,29 +474,29 @@ function compareSections(label, enText, plText) {
   compareSections('reference', read(REF_EN), read(REF_PL));
 }
 
-// ---------------------------------------------------------------- raport
+// ---------------------------------------------------------------- report
 console.log('odd-one-out — does the README tell the truth?\n');
-const groups = [...new Set(results.map(w => w.grupa))];
+const groups = [...new Set(results.map(w => w.group))];
 for (const g of groups) {
-  const w = results.filter(x => x.grupa === g);
+  const w = results.filter(x => x.group === g);
   console.log('  == ' + g + '  (' + w.filter(x => x.state === 'OK').length + ' ok, ' +
-    w.filter(x => x.state === 'FAIL').length + ' zle, ' + w.filter(x => x.state === 'N/A').length + ' niesprawdzalnych)');
+    w.filter(x => x.state === 'FAIL').length + ' failed, ' + w.filter(x => x.state === 'N/A').length + ' unverifiable)');
   for (const x of w.filter(x => x.state === 'FAIL'))
-    console.log('     FAIL  ' + x.co + INDENT + x.szczegol);
+    console.log('     FAIL  ' + x.what + INDENT + x.detail);
   for (const x of w.filter(x => x.state === 'N/A'))
-    console.log('     N/A   ' + x.co + INDENT + x.szczegol);
+    console.log('     N/A   ' + x.what + INDENT + x.detail);
 }
 
-const zlych = results.filter(w => w.state === 'FAIL').length;
-const brakow = results.filter(w => w.state === 'N/A').length;
-const dobrych = results.filter(w => w.state === 'OK').length;
+const failed = results.filter(w => w.state === 'FAIL').length;
+const skipped = results.filter(w => w.state === 'N/A').length;
+const passed = results.filter(w => w.state === 'OK').length;
 console.log('');
-console.log('  sprawdzanych rzeczy: ' + results.length +
-  '   zgadza sie: ' + dobrych + '   nie zgadza sie: ' + zlych +
-  '   niesprawdzalnych mechanicznie: ' + brakow);
-if (zlych) {
+console.log('  checked: ' + results.length +
+  '   matching: ' + passed + '   not matching: ' + failed +
+  '   not mechanically verifiable: ' + skipped);
+if (failed) {
   console.log('');
-  console.log('  README obiecuje cos, czego narzedzie nie robi. To ta sama wada,');
-  console.log('  ktorej szuka to narzedzie, tyle ze we wlasnej dokumentacji.');
+  console.log('  The README promises something the tool does not do. That is the same defect');
+  console.log('  this tool looks for, except in its own documentation.');
   process.exit(1);
 }

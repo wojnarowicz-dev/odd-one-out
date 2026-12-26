@@ -75,17 +75,17 @@ export function rankSnapshots(snapshots) {
       const k = unitKey(f, detector);
       const rec = { ...f, detector, root: s.root, score: score(f.meta), comp: components(f.meta) };
       const prev = groups.get(k);
-      if (!prev) { groups.set(k, { ...rec, takze: [] }); continue; }
+      if (!prev) { groups.set(k, { ...rec, also: [] }); continue; }
       // the strongest rule stays; weaker ones are listed beside it
-      if (rec.score > prev.score) groups.set(k, { ...rec, takze: [...prev.takze, prev.rule] });
-      else prev.takze.push(rec.rule);
+      if (rec.score > prev.score) groups.set(k, { ...rec, also: [...prev.also, prev.rule] });
+      else prev.also.push(rec.rule);
     }
   const out = [...groups.values()];
   out.sort((a, b) => b.score - a.score || a.file.localeCompare(b.file));
   return out;
 }
 
-export async function printRanking(snapshots, { top = 20, wiek = null, stabilnosc = false } = {}) {
+export async function printRanking(snapshots, { top = 20, ageDir = null, stability = false } = {}) {
   const ranked = rankSnapshots(snapshots);
 
   // PATTERN STABILITY — an optional fourth component of the score.
@@ -94,44 +94,44 @@ export async function printRanking(snapshots, { top = 20, wiek = null, stabilnos
   // detector (see src/oddone.mjs) on CHECKING SUBSETS — the population the
   // rules were mined from stays whole.
   let stabDesc = null;
-  if (stabilnosc) {
-    let zeSkladnikiem = 0;
+  if (stability) {
+    let withComponent = 0;
     for (const f of ranked) {
       const s = f.meta && f.meta.stab;
-      if (typeof s === 'number') { f.score = Math.round(f.score * s); zeSkladnikiem++; }
+      if (typeof s === 'number') { f.score = Math.round(f.score * s); withComponent++; }
     }
     ranked.sort((a, b) => b.score - a.score || a.file.localeCompare(b.file));
-    stabDesc = t('stabApplied', zeSkladnikiem, ranked.length);
+    stabDesc = t('stabApplied', withComponent, ranked.length);
   }
 
   // AGE — an optional signal, off by default. A score boost only; nothing is
   // removed or lowered on its basis (see src/age.mjs).
-  let wiekOpis = null;
-  if (wiek) {
+  let ageDesc = null;
+  if (ageDir) {
     const { ageSignal, isGitRepo } = await import('./age.mjs');
-    if (!isGitRepo(wiek)) {
-      wiekOpis = t('ageNotRepo', wiek);
+    if (!isGitRepo(ageDir)) {
+      ageDesc = t('ageNotRepo', ageDir);
     } else {
-      let podbitych = 0;
+      let boosted = 0;
       for (const f of ranked) {
-        const a = ageSignal(f, f.root, wiek);
-        f.wiek = a;
-        if (a.multiplier !== 1) podbitych++;
+        const a = ageSignal(f, f.root, ageDir);
+        f.age = a;
+        if (a.multiplier !== 1) boosted++;
         f.score = Math.round(f.score * a.multiplier);
       }
       ranked.sort((a, b) => b.score - a.score || a.file.localeCompare(b.file));
-      wiekOpis = t('ageSignal', podbitych, ranked.length);
+      ageDesc = t('ageSignal', boosted, ranked.length);
     }
   }
-  const pominiete = snapshots.reduce((n, s) =>
+  const skipped = snapshots.reduce((n, s) =>
     n + s.findings.filter(f => f.meta && NOT_A_FINDING.has(f.meta.kind)).length, 0);
 
   console.log(t('rankTitle'));
   console.log(t('rankSnapshots', snapshots.length, snapshots.map(s => s.detector).join(', ')));
-  console.log(t('rankFindings', ranked.length) + (pominiete ? t('rankSkipped', pominiete) : ''));
+  console.log(t('rankFindings', ranked.length) + (skipped ? t('rankSkipped', skipped) : ''));
   console.log('');
   console.log(t('rankFormula'));
-  if (wiekOpis) console.log(wiekOpis);
+  if (ageDesc) console.log(ageDesc);
   if (stabDesc) console.log(stabDesc);
   console.log('');
 
@@ -141,9 +141,9 @@ export async function printRanking(snapshots, { top = 20, wiek = null, stabilnos
       f.detector.padEnd(5) + '  ' + f.file + (f.line ? ':' + f.line : ''));
     console.log('       ' + f.label);
     console.log(t('rankComponents', (c.conventionality * 100).toFixed(0), c.pop, c.odd));
-    if (f.takze && f.takze.length) console.log(t('rankAlsoViolates', f.takze.join(', ')));
-    if (f.wiek) console.log(t('rankAge', f.wiek.describe));
-    if (stabilnosc && f.meta && f.meta.stabDesc)
+    if (f.also && f.also.length) console.log(t('rankAlsoViolates', f.also.join(', ')));
+    if (f.age) console.log(t('rankAge', f.age.describe));
+    if (stability && f.meta && f.meta.stabDesc)
       console.log(t('rankStability', f.meta.stab, f.meta.stabDesc));
   });
 
