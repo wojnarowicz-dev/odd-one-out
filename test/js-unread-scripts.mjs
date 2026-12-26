@@ -200,6 +200,37 @@ try {
   assert.match(unquoted.out, /ORPHANS=1/);
   assert.equal(unquoted.status, 1);
   console.log('  PASS  an unquoted non-JavaScript type does not hide a missing name, exit 1');
+
+  const boundary = run(writeProject('suffix-boundary', {
+    'aaa/app.js': 'function needed() {}\n',
+    'notapp.js': 'function other() {}\n',
+    'page.html': `<!doctype html>
+<html><body>
+<script src="/app.js"></script>
+<script>
+  other();
+</script>
+</body></html>
+`,
+  }));
+  assert.match(boundary.out, /ORPHANS=1/);
+  assert.equal(boundary.status, 1);
+  console.log('  PASS  a suffix match requires a path boundary, exit 1');
+
+  const afterQuote = run(writeProject('attr-after-quote', {
+    'page.html': `<!doctype html>
+<html><body>
+<script type="text/javascript"src="https://cdn.example.com/lib.js"></script>
+<script>
+  fromCdn();
+</script>
+</body></html>
+`,
+  }));
+  assert.match(afterQuote.out, /NOT JUDGED=1/);
+  assert.match(afterQuote.out, /actionable=0/);
+  assert.equal(afterQuote.status, 0);
+  console.log('  PASS  a src after a closing quote still marks the page unread, exit 0');
 } finally {
   fs.rmSync(TMP, { recursive: true, force: true });
 }

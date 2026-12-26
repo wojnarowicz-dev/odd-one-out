@@ -14,9 +14,10 @@ All notable changes to this project are recorded here. The format follows
   `drop: remove = fallback`, is included.
 * `js` treats a `<script src>` as unread only when its `type` is absent, empty,
   `module`, or a JavaScript MIME type, including legacy types such as
-  `application/x-javascript`. Quoted and unquoted `type` values are read, and
-  `data-type` is not treated as `type`. A root-relative `src` keeps names from
-  every scanned file whose path ends with that source.
+  `application/x-javascript`. Quoted and unquoted `type` values are read,
+  `data-type` is not treated as `type`, and an attribute after a closing quote
+  is still found. A root-relative `src` keeps names from every scanned file
+  whose path ends with that source at a path boundary.
 * `deps` counts only a divergence as actionable. A layer with too few users and
   a migration in progress are still printed, but they are reported as
   `notApplicable`, stay out of the snapshot and SARIF, and no longer cause exit

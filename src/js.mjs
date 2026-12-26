@@ -89,11 +89,13 @@ function blankOutHtmlComments(src) {
   return src.replace(/<!--[\s\S]*?-->/g, m => m.replace(/[^\n]/g, ' '));
 }
 
-// Attribute lookup starts at a space or the beginning of the tag, so
-// `data-type` is not read as `type`. Quoted and unquoted values both count.
+// Attribute lookup starts at the beginning of the tag, whitespace, a closing
+// quote, or `/`, so `data-type` is not read as `type` and a following
+// attribute is still found when the separator is omitted. Quoted and
+// unquoted values both count.
 function htmlAttr(attrs, name) {
   const re = new RegExp(
-    '(?:^|\\s)' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'=<>`]+))',
+    '(?:^|[\\s"\'/])' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'=<>`]+))',
     'i',
   );
   const m = attrs.match(re);
@@ -247,7 +249,7 @@ function namesForExternal(htmlFile, src) {
   const merged = new Set();
   let matched = false;
   for (const [pathArg, names] of globalsFromFile) {
-    if (!pathArg.endsWith(cel)) continue;
+    if (pathArg !== cel && !pathArg.endsWith('/' + cel)) continue;
     matched = true;
     for (const n of names) merged.add(n);
   }
