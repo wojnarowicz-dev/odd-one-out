@@ -12,6 +12,11 @@ All notable changes to this project are recorded here. The format follows
   `const { save, drop: remove } = ...` and `import render, { list } from ...`
   are no longer reported as orphans. A renamed binding with a default, such as
   `drop: remove = fallback`, is included.
+* `js` treats a `<script src>` as unread only when its `type` is absent, empty,
+  `module`, or a JavaScript MIME type, including legacy types such as
+  `application/x-javascript`. Quoted and unquoted `type` values are read, and
+  `data-type` is not treated as `type`. A root-relative `src` keeps names from
+  every scanned file whose path ends with that source.
 * `deps` counts only a divergence as actionable. A layer with too few users and
   a migration in progress are still printed, but they are reported as
   `notApplicable`, stay out of the snapshot and SARIF, and no longer cause exit

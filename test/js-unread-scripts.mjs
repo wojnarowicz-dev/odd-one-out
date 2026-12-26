@@ -139,6 +139,67 @@ try {
   assert.match(jsonSrc.out, /ORPHANS=1/);
   assert.equal(jsonSrc.status, 1);
   console.log('  PASS  a non-JavaScript script src does not hide a missing name, exit 1');
+
+  const legacy = run(writeProject('legacy-mime', {
+    'app.js': 'function fromLegacy() {}\n',
+    'page.html': `<!doctype html>
+<html><body>
+<script type="application/x-javascript" src="app.js"></script>
+<script>
+  fromLegacy();
+</script>
+</body></html>
+`,
+  }));
+  assert.match(legacy.out, /ORPHANS=0/);
+  assert.equal(legacy.status, 0);
+  console.log('  PASS  a legacy JavaScript MIME type still exposes names from the file, exit 0');
+
+  const suffix = run(writeProject('suffix', {
+    'aaa/app.js': 'function other() {}\n',
+    'zzz/app.js': 'function needed() {}\n',
+    'page.html': `<!doctype html>
+<html><body>
+<script src="/app.js"></script>
+<script>
+  needed();
+</script>
+</body></html>
+`,
+  }));
+  assert.match(suffix.out, /ORPHANS=0/);
+  assert.equal(suffix.status, 0);
+  console.log('  PASS  a root-relative src keeps names from every matching file, exit 0');
+
+  const dataType = run(writeProject('data-type', {
+    'app.js': 'function fromData() {}\n',
+    'page.html': `<!doctype html>
+<html><body>
+<script data-type="application/json" src="app.js"></script>
+<script>
+  fromData();
+</script>
+</body></html>
+`,
+  }));
+  assert.match(dataType.out, /ORPHANS=0/);
+  assert.equal(dataType.status, 0);
+  console.log('  PASS  data-type is not treated as the script type, exit 0');
+
+  const unquoted = run(writeProject('unquoted-type', {
+    'data.json': '{"x":1}\n',
+    'page.html': `<!doctype html>
+<html><body>
+<script type=application/json src="data.json"></script>
+<script>
+  missingName();
+</script>
+</body></html>
+`,
+  }));
+  assert.match(unquoted.out, /ORPHANS=1/);
+  assert.equal(unquoted.status, 1);
+  console.log('  PASS  an unquoted non-JavaScript type does not hide a missing name, exit 1');
 } finally {
   fs.rmSync(TMP, { recursive: true, force: true });
 }

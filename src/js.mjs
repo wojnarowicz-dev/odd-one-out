@@ -89,6 +89,28 @@ function blankOutHtmlComments(src) {
   return src.replace(/<!--[\s\S]*?-->/g, m => m.replace(/[^\n]/g, ' '));
 }
 
+// Attribute lookup starts at a space or the beginning of the tag, so
+// `data-type` is not read as `type`. Quoted and unquoted values both count.
+function htmlAttr(attrs, name) {
+  const re = new RegExp(
+    '(?:^|\\s)' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'=<>`]+))',
+    'i',
+  );
+  const m = attrs.match(re);
+  if (!m) return null;
+  return m[1] !== undefined ? m[1] : m[2] !== undefined ? m[2] : m[3];
+}
+
+// Browsers still execute the legacy JavaScript MIME types, including
+// application/x-javascript and text/javascript1.5. JSON, import maps and
+// templates are not in that set.
+function isJavaScriptType(type) {
+  if (!type || type === 'module') return true;
+  return /^(?:text|application)\/(?:x-)?(?:java|ecma)script(?:1\.[0-5])?$/.test(type)
+    || type === 'text/jscript'
+    || type === 'text/livescript';
+}
+
 function scriptsFromHtml(raw) {
   const src = blankOutHtmlComments(raw);
   const out = [];
@@ -96,20 +118,12 @@ function scriptsFromHtml(raw) {
   let m;
   while ((m = re.exec(src)) !== null) {
     const attrs = m[1] || '';
-    const typeAttr = attrs.match(/\btype\s*=\s*["']([^"']*)["']/i);
-    const type = typeAttr ? typeAttr[1].toLowerCase().split(';')[0].trim() : '';
-    // Only classic JavaScript and modules can define a called name.
-    // application/json, importmap, speculationrules, text/template and the
-    // like are ignored even when they have a src.
-    const isJs = !type
-      || type === 'module'
-      || type === 'text/javascript'
-      || type === 'application/javascript'
-      || type === 'text/ecmascript'
-      || type === 'application/ecmascript';
-    const srcAttr = attrs.match(/\bsrc\s*=\s*["']([^"']+)["']/i);
+    const typeAttr = htmlAttr(attrs, 'type');
+    const type = typeAttr ? typeAttr.toLowerCase().split(';')[0].trim() : '';
+    const isJs = isJavaScriptType(type);
+    const srcAttr = htmlAttr(attrs, 'src');
     if (srcAttr) {
-      if (isJs) out.push({ external: srcAttr[1] });
+      if (isJs) out.push({ external: srcAttr });
       continue;
     }
     if (!isJs) continue;
@@ -230,9 +244,14 @@ function namesForExternal(htmlFile, src) {
       if (path.resolve(ROOT, pathArg) === resolved) return names;
   }
   const cel = clean.replace(/^\.?\//, '');
-  for (const [pathArg, names] of globalsFromFile)
-    if (pathArg.endsWith(cel)) return names;
-  return null;
+  const merged = new Set();
+  let matched = false;
+  for (const [pathArg, names] of globalsFromFile) {
+    if (!pathArg.endsWith(cel)) continue;
+    matched = true;
+    for (const n of names) merged.add(n);
+  }
+  return matched ? merged : null;
 }
 
 // globals exposed by script files (window.X = ..., top-level functions)
