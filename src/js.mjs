@@ -97,10 +97,16 @@ function scriptsFromHtml(raw) {
   while ((m = re.exec(src)) !== null) {
     const attrs = m[1] || '';
     const typeAttr = attrs.match(/\btype\s*=\s*["']([^"']*)["']/i);
-    const type = typeAttr ? typeAttr[1].toLowerCase() : '';
-    // application/ld+json, import maps and the like are not JavaScript, even
-    // when they have a src. An unread JSON file cannot define a called name.
-    const isJs = !type || /javascript|module|ecmascript/.test(type);
+    const type = typeAttr ? typeAttr[1].toLowerCase().split(';')[0].trim() : '';
+    // Only classic JavaScript and modules can define a called name.
+    // application/json, importmap, speculationrules, text/template and the
+    // like are ignored even when they have a src.
+    const isJs = !type
+      || type === 'module'
+      || type === 'text/javascript'
+      || type === 'application/javascript'
+      || type === 'text/ecmascript'
+      || type === 'application/ecmascript';
     const srcAttr = attrs.match(/\bsrc\s*=\s*["']([^"']+)["']/i);
     if (srcAttr) {
       if (isJs) out.push({ external: srcAttr[1] });
@@ -158,10 +164,8 @@ function analyse(tree, src) {
       case 'pair_pattern': {
         const v = n.childForFieldName('value');
         if (v && v.type === 'identifier') definitions.add(v.text);
-        else if (v && v.type === 'assignment_pattern') {
-          const left = v.childForFieldName('left');
-          if (left && left.type === 'identifier') definitions.add(left.text);
-        }
+        if (v?.type === 'assignment_pattern' && v.childForFieldName('left')?.type === 'identifier')
+          definitions.add(v.childForFieldName('left').text);
         break;
       }
       case 'assignment_expression': {
@@ -219,10 +223,13 @@ const rel = f => path.relative(ROOT, f).replace(/\\/g, '/');
 function namesForExternal(htmlFile, src) {
   const clean = src.split('?')[0].split('#')[0];
   if (clean && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) && !clean.startsWith('//')) {
-    const key = rel(path.resolve(path.dirname(htmlFile), clean));
+    const resolved = path.resolve(path.dirname(htmlFile), clean);
+    const key = rel(resolved);
     if (globalsFromFile.has(key)) return globalsFromFile.get(key);
+    for (const [pathArg, names] of globalsFromFile)
+      if (path.resolve(ROOT, pathArg) === resolved) return names;
   }
-  const cel = src.replace(/^\.?\//, '').split('?')[0];
+  const cel = clean.replace(/^\.?\//, '');
   for (const [pathArg, names] of globalsFromFile)
     if (pathArg.endsWith(cel)) return names;
   return null;

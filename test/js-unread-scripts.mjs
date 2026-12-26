@@ -100,7 +100,7 @@ try {
     'page.html': `<!doctype html>
 <html><body>
 <script>
-  const { drop: remove = fallback } = api;
+  const { drop: remove = fallback } = obj;
   remove();
 </script>
 </body></html>
