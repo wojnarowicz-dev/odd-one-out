@@ -1,12 +1,20 @@
+<div align="center">
+
 # odd-one-out
+
+**Znajduje jedno miejsce, które łamie zasadę, której reszta kodu już przestrzega.**
 
 [![CI](https://github.com/wojnarowicz-dev/odd-one-out/actions/workflows/ci.yml/badge.svg)](https://github.com/wojnarowicz-dev/odd-one-out/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/odd-one-out.svg)](https://www.npmjs.com/package/odd-one-out)
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Znajduje to jedno miejsce w repozytorium, które łamie konwencję, której reszta tego samego kodu już przestrzega.
+<sub>wtyczka Claude Code · serwer MCP · GitHub Action · Node 18+ · Linux i Windows</sub>
 
-Nie zmienia plików. Przy każdym zgłoszeniu pokazuje poprawkę do wklejenia.
+[Szybki start](#szybki-start) · [GitHub Action](#github-action) · [MCP](#mcp) · [Dokumentacja](docs/reference.pl.md) · [English](README.md)
+
+![odd-one-out js . łapie persistDraft na stronie z notatkami](https://raw.githubusercontent.com/wojnarowicz-dev/odd-one-out/master/docs/demo.svg)
+
+</div>
 
 ## Szybki start
 
@@ -16,7 +24,7 @@ npx odd-one-out js .
 
 Czysty WASM, bez natywnego budowania. Node 18 albo nowszy. Java, JavaScript, TypeScript, Maven `pom.xml` i migracje SQL.
 
-![odd-one-out js . łapie persistDraft na stronie z notatkami](https://raw.githubusercontent.com/wojnarowicz-dev/odd-one-out/master/docs/demo.svg)
+Ta strona opisuje wersję 0.5.0. W npm jest jeszcze 0.4.0; do czasu publikacji 0.5.0 zainstaluj aktualny kod w swoim projekcie: `npm install -D github:wojnarowicz-dev/odd-one-out`, a powyższe polecenie użyje właśnie jego.
 
 Strona z notatkami definiuje `openEditor`, `closeEditor` i `saveNote`. Zostaje jedno wywołanie po usuniętej funkcji:
 
@@ -66,7 +74,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: wojnarowicz-dev/odd-one-out@v0.5.0
+      - uses: wojnarowicz-dev/odd-one-out@master
         with:
           detector: js
           path: .
