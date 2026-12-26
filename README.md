@@ -1,12 +1,20 @@
+<div align="center">
+
 # odd-one-out
+
+**Finds the one place that breaks a rule the rest of your code already keeps.**
 
 [![CI](https://github.com/wojnarowicz-dev/odd-one-out/actions/workflows/ci.yml/badge.svg)](https://github.com/wojnarowicz-dev/odd-one-out/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/odd-one-out.svg)](https://www.npmjs.com/package/odd-one-out)
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Finds the one place in a repository that breaks a convention the rest of the same code already keeps.
+<sub>Claude Code plugin · MCP server · GitHub Action · Node 18+ · Linux and Windows</sub>
 
-It never edits files. Every finding comes with a fix to paste.
+[Quick Start](#quick-start) · [GitHub Action](#github-action) · [MCP](#mcp) · [Reference](docs/reference.md) · [Polski](README.pl.md)
+
+![odd-one-out js . catching persistDraft on a notes page](https://raw.githubusercontent.com/wojnarowicz-dev/odd-one-out/master/docs/demo.svg)
+
+</div>
 
 ## Quick Start
 
@@ -16,7 +24,7 @@ npx odd-one-out js .
 
 Pure WASM, no native build. Node 18 or newer. Java, JavaScript, TypeScript, Maven `pom.xml`, and SQL migrations.
 
-![odd-one-out js . catching persistDraft on a notes page](https://raw.githubusercontent.com/wojnarowicz-dev/odd-one-out/master/docs/demo.svg)
+This page describes 0.5.0. npm still serves 0.4.0; until 0.5.0 is published, install the current code in your project with `npm install -D github:wojnarowicz-dev/odd-one-out` and the command above will use it.
 
 A notes page defines `openEditor`, `closeEditor`, and `saveNote`. One leftover call remains:
 
@@ -66,7 +74,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: wojnarowicz-dev/odd-one-out@v0.5.0
+      - uses: wojnarowicz-dev/odd-one-out@master
         with:
           detector: js
           path: .
