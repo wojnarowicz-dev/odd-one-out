@@ -20,7 +20,9 @@ function writeProject(name, files) {
   const dir = path.join(TMP, name);
   fs.mkdirSync(dir, { recursive: true });
   for (const [rel, body] of Object.entries(files)) {
-    fs.writeFileSync(path.join(dir, rel), body);
+    const dest = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, body);
   }
   return dir;
 }
@@ -93,6 +95,50 @@ try {
   assert.match(bindings.out, /ORPHANS=0/);
   assert.equal(bindings.status, 0);
   console.log('  PASS  destructured names and a default import count as defined, exit 0');
+
+  const defaults = run(writeProject('defaults', {
+    'page.html': `<!doctype html>
+<html><body>
+<script>
+  const { drop: remove = fallback } = api;
+  remove();
+</script>
+</body></html>
+`,
+  }));
+  assert.match(defaults.out, /ORPHANS=0/);
+  assert.equal(defaults.status, 0);
+  console.log('  PASS  a renamed destructure with a default counts as defined, exit 0');
+
+  const parent = run(writeProject('parent', {
+    'app.js': 'function known() {}\n',
+    'pages/page.html': `<!doctype html>
+<html><body>
+<script src="../app.js"></script>
+<script>
+  missingName();
+</script>
+</body></html>
+`,
+  }));
+  assert.match(parent.out, /ORPHANS=1/);
+  assert.equal(parent.status, 1);
+  console.log('  PASS  a parent-relative local script that was read still reports a missing name, exit 1');
+
+  const jsonSrc = run(writeProject('json-src', {
+    'data.json': '{"x":1}\n',
+    'page.html': `<!doctype html>
+<html><body>
+<script type="application/json" src="data.json"></script>
+<script>
+  missingName();
+</script>
+</body></html>
+`,
+  }));
+  assert.match(jsonSrc.out, /ORPHANS=1/);
+  assert.equal(jsonSrc.status, 1);
+  console.log('  PASS  a non-JavaScript script src does not hide a missing name, exit 1');
 } finally {
   fs.rmSync(TMP, { recursive: true, force: true });
 }

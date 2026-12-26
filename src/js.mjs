@@ -96,13 +96,17 @@ function scriptsFromHtml(raw) {
   let m;
   while ((m = re.exec(src)) !== null) {
     const attrs = m[1] || '';
+    const typeAttr = attrs.match(/\btype\s*=\s*["']([^"']*)["']/i);
+    const type = typeAttr ? typeAttr[1].toLowerCase() : '';
+    // application/ld+json, import maps and the like are not JavaScript, even
+    // when they have a src. An unread JSON file cannot define a called name.
+    const isJs = !type || /javascript|module|ecmascript/.test(type);
     const srcAttr = attrs.match(/\bsrc\s*=\s*["']([^"']+)["']/i);
-    if (srcAttr) { out.push({ external: srcAttr[1] }); continue; }
-    if (/\btype\s*=\s*["']([^"']*)["']/i.test(attrs)) {
-      const t = attrs.match(/\btype\s*=\s*["']([^"']*)["']/i)[1].toLowerCase();
-      // application/ld+json and the like are not JavaScript
-      if (t && !/javascript|module|ecmascript/.test(t)) continue;
+    if (srcAttr) {
+      if (isJs) out.push({ external: srcAttr[1] });
+      continue;
     }
+    if (!isJs) continue;
     const content = m[2];
     const przed = src.slice(0, m.index + m[0].indexOf(content));
     out.push({ content, lineOffset: przed.split('\n').length - 1 });
@@ -154,6 +158,10 @@ function analyse(tree, src) {
       case 'pair_pattern': {
         const v = n.childForFieldName('value');
         if (v && v.type === 'identifier') definitions.add(v.text);
+        else if (v && v.type === 'assignment_pattern') {
+          const left = v.childForFieldName('left');
+          if (left && left.type === 'identifier') definitions.add(left.text);
+        }
         break;
       }
       case 'assignment_expression': {
@@ -205,6 +213,21 @@ const sources = collect(ROOT);
 }
 const rel = f => path.relative(ROOT, f).replace(/\\/g, '/');
 
+// A local src is resolved against the page first, so `../app.js` still finds
+// the file the scan already read. Suffix matching stays as the fallback for
+// the paths that already worked that way. A remote URL matches nothing here.
+function namesForExternal(htmlFile, src) {
+  const clean = src.split('?')[0].split('#')[0];
+  if (clean && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) && !clean.startsWith('//')) {
+    const key = rel(path.resolve(path.dirname(htmlFile), clean));
+    if (globalsFromFile.has(key)) return globalsFromFile.get(key);
+  }
+  const cel = src.replace(/^\.?\//, '').split('?')[0];
+  for (const [pathArg, names] of globalsFromFile)
+    if (pathArg.endsWith(cel)) return names;
+  return null;
+}
+
 // globals exposed by script files (window.X = ..., top-level functions)
 const globalsFromFile = new Map();   // pathArg relPath -> Set(nazw)
 for (const f of sources.script) {
@@ -230,14 +253,9 @@ for (const f of sources.html) {
   const unread = [];
   for (const b of blocks) {
     if (!b.external) continue;
-    const cel = b.external.replace(/^\.?\//, '').split('?')[0];
-    let matched = false;
-    for (const [pathArg, names] of globalsFromFile)
-      if (pathArg.endsWith(cel)) {
-        matched = true;
-        for (const n of names) known.add(n);
-      }
-    if (!matched) unread.push(b.external);
+    const names = namesForExternal(f, b.external);
+    if (names) for (const n of names) known.add(n);
+    else unread.push(b.external);
   }
 
   // own definitions from ALL inline scripts on this page
