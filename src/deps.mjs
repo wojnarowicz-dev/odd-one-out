@@ -482,20 +482,33 @@ const visible = new Set(w.toShow.map(f => f.rule + '|' + f.file + '|' + f.line))
 // so a mute saved against an earlier run still matches.
 const unmutedState = new Set();
 {
-  const stateView = buildSnapshot({
-    detector: 'deps', root: ROOT, args: argv.slice(1), cfg,
+  // IDs first, mutes second: prepare() already counted divergence mutes, and
+  // these rows never reach it. Record the hidden states on `w` so diffHeader
+  // can still name them.
+  const identified = buildSnapshot({
+    detector: 'deps', root: ROOT, args: argv.slice(1), cfg: null,
     findings: findings.flatMap(rowsOf),
   });
-  for (const row of stateView.findings) {
+  let extraConfigMutes = 0;
+  for (const row of identified.findings) {
     if (!row.meta || row.meta.kind === 'DIVERGENCE') continue;
+    if (cfg && (cfg.isMuted(row.id) || cfg.isMuted(row.unitId))) {
+      extraConfigMutes++;
+      continue;
+    }
     let abs = null;
     try {
       abs = path.resolve(ROOT, row.file);
       if (!fs.existsSync(abs)) abs = fs.existsSync(row.file) ? row.file : null;
     } catch { abs = null; }
-    if (cfg && cfg.mutedByComment && abs && cfg.mutedByComment(abs, row.line)) continue;
+    const reason = cfg && cfg.mutedByComment && abs ? cfg.mutedByComment(abs, row.line) : null;
+    if (reason) {
+      w.mutedByCommentList.push({ ...row, reason });
+      continue;
+    }
     unmutedState.add(row.rule + '|' + row.file + '|' + row.line);
   }
+  if (extraConfigMutes) w.snap.mutedCount = (w.snap.mutedCount || 0) + extraConfigMutes;
 }
 // On a differential run the counts line is enough for what is not a deviation.
 const toPrint = findings.filter(f => f.kind === 'DIVERGENCE'
@@ -513,7 +526,7 @@ console.log(t('depsCounts', nOf('DIVERGENCE'), nOf('MIGRATION'), nOf('TOO_LITTLE
 if (nOf('DIVERGENCE') === 0) {
   // The longer sentence promises states below. Print it only when those
   // states are actually in this report.
-  const statesBelow = toPrint.some(f => f.kind !== 'DIVERGENCE');
+  const statesBelow = toPrint.slice(0, TOP).some(f => f.kind !== 'DIVERGENCE');
   console.log(t(statesBelow ? 'depsNoDivergence' : 'depsNoDivergenceAlone'));
 }
 diffHeader(w);

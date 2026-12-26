@@ -106,6 +106,7 @@ try {
   });
   assert.doesNotMatch(mutedComment.out, /## \[\d+\] TOO_LITTLE/);
   assert.doesNotMatch(mutedComment.out, /What follows are NOT deviations/);
+  assert.match(mutedComment.out, /muted by comment: 2/);
   assert.match(mutedComment.out, /too little data=1/);
   assert.match(mutedComment.out, /actionable=0 .*notApplicable=1 /);
   assert.equal(mutedComment.status, 0);
@@ -118,6 +119,7 @@ try {
   const mutedConfig = run('muted-config', 1, 2, ['--config', muteCfg]);
   assert.doesNotMatch(mutedConfig.out, /## \[\d+\] TOO_LITTLE/);
   assert.doesNotMatch(mutedConfig.out, /What follows are NOT deviations/);
+  assert.match(mutedConfig.out, /muted by config file: 2/);
   assert.match(mutedConfig.out, /too little data=1/);
   assert.equal(mutedConfig.status, 0);
   console.log('  PASS  a config mute still hides a too-little state');
@@ -126,6 +128,13 @@ try {
   assert.doesNotMatch(mutedAll.out, /## \[\d+\] TOO_LITTLE/);
   assert.equal(mutedAll.status, 0);
   console.log('  PASS  --all does not bring a muted non-divergence state back');
+
+  const topZero = run('top-zero', 1, 2, ['--top', '0']);
+  assert.doesNotMatch(topZero.out, /## \[\d+\] TOO_LITTLE/);
+  assert.doesNotMatch(topZero.out, /What follows are NOT deviations/);
+  assert.match(topZero.out, /No divergence at these thresholds\./);
+  assert.equal(topZero.status, 0);
+  console.log('  PASS  --top 0 does not promise states the report will not print');
 } finally {
   fs.rmSync(TMP, { recursive: true, force: true });
 }

@@ -10,8 +10,9 @@ All notable changes to this project are recorded here. The format follows
   `notApplicable`, stay out of the snapshot and SARIF, and no longer cause exit
   `1`. A baseline saved by an earlier version lists those entries as gone once.
   Those printed states still honour config mutes and `odd-one-out: ok`
-  comments. The no-divergence sentence promises states below only when this
-  run actually prints them.
+  comments, and a hidden state is still named in the mute notice. The
+  no-divergence sentence promises states below only when this run actually
+  prints them.
 
 ## 0.5.0 — 2026-12-20
 
