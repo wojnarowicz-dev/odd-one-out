@@ -67,6 +67,7 @@ runs:
         OUT_FILE="$(mktemp "${RUNNER_TEMP:-/tmp}/odd-one-out-output.XXXXXX")"
         trap 'rm -f "$OUT_FILE"' EXIT
 
+        INPUT_FORMAT="$(printf '%s' "$INPUT_FORMAT" | tr '[:upper:]' '[:lower:]')"
         ARGS=("$INPUT_DETECTOR" "$INPUT_PATH" "--lang" "en" "--format" "$INPUT_FORMAT")
         if [ -n "$INPUT_SARIF_FILE" ]; then
           rm -f "$INPUT_SARIF_FILE"
@@ -84,8 +85,10 @@ runs:
         echo "findings_count=$FINDINGS_COUNT" >> "$GITHUB_OUTPUT"
         echo "sarif_file=$INPUT_SARIF_FILE" >> "$GITHUB_OUTPUT"
 
+        REPORT_CODE=0
         if [ "$INPUT_FORMAT" = "sarif" ]; then
           node "$GITHUB_ACTION_PATH/bin/action-report.mjs" --sarif "$INPUT_SARIF_FILE" --annotations "$INPUT_ANNOTATIONS"
+          REPORT_CODE=$?
         else
           cat "$OUT_FILE"
           if [ -f "$INPUT_SARIF_FILE" ]; then
@@ -94,9 +97,13 @@ runs:
               EXTRA_ANNOTATIONS="false"
             fi
             node "$GITHUB_ACTION_PATH/bin/action-report.mjs" --sarif "$INPUT_SARIF_FILE" --annotations "$EXTRA_ANNOTATIONS" --human false
+            REPORT_CODE=$?
           fi
         fi
 
+        if [ "$REPORT_CODE" -ne 0 ]; then
+          exit "$REPORT_CODE"
+        fi
         if [ "$EXIT_CODE" -eq 2 ]; then
           exit 2
         fi
@@ -106,7 +113,7 @@ runs:
         exit 0
 
     - name: Upload SARIF
-      if: ${{ inputs.upload-sarif == 'true' }}
+      if: ${{ always() && inputs.upload-sarif == 'true' }}
       uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
       with:
         sarif_file: ${{ inputs.sarif-file }}

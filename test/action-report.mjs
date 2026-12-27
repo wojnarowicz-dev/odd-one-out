@@ -55,6 +55,28 @@ const sample = {
 }
 
 {
+  const human = formatHumanSummary({
+    runs: [{
+      results: [{
+        ruleId: 'odd-one-out/js/orphan',
+        level: 'warning',
+        message: { text: 'broken\n::error file=pwn.mjs,line=1::injected' },
+        locations: [{
+          physicalLocation: {
+            artifactLocation: { uri: 'page.html\n::warning file=x,line=1::nope' },
+            region: { startLine: 15 },
+          },
+        }],
+      }],
+    }],
+  });
+  const lines = human.trim().split('\n');
+  assert.equal(lines.length, 2, 'human summary must stay one line per finding');
+  assert.doesNotMatch(human, /^::(error|warning) /m);
+  console.log('  PASS  human summary keeps finding text on one line');
+}
+
+{
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ooo-action-report-'));
   const sarifPath = path.join(dir, 'out.sarif');
   const summaryPath = path.join(dir, 'step-summary.md');
@@ -111,6 +133,9 @@ const sample = {
   assert.match(yml, /GITHUB_ACTION_PATH/);
   assert.match(yml, /INPUT_FORMAT" = "sarif"/);
   assert.match(yml, /action-report\.mjs/);
+  assert.match(yml, /tr '\[:upper:\]' '\[:lower:\]'/);
+  assert.match(yml, /REPORT_CODE/);
+  assert.match(yml, /always\(\) && inputs\.upload-sarif == 'true'/);
   const runBlocks = [...yml.matchAll(/run: \|([\s\S]*?)(?=\n    - |\n*$)/g)].map((m) => m[1]);
   assert.ok(runBlocks.length >= 1, 'action.yml must keep bash run steps');
   for (const block of runBlocks) {

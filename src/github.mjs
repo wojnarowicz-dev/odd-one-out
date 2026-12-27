@@ -38,8 +38,12 @@ export function escapeGithubProperty(value) {
     .replace(/,/g, '%2C');
 }
 
+function oneLine(value) {
+  return String(value ?? '').replace(/[\r\n]+/g, ' ');
+}
+
 function markdownCell(value) {
-  return String(value ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  return oneLine(value).replace(/\|/g, '\\|');
 }
 
 /** GitHub workflow commands for every SARIF result, one per line. */
@@ -64,8 +68,8 @@ export function formatHumanSummary(doc) {
   const lines = ['odd-one-out: ' + results.length + ' finding' + (results.length === 1 ? '' : 's')];
   for (const result of results) {
     const { uri, line } = locationOf(result);
-    const where = uri ? uri + ':' + line : 'line ' + line;
-    lines.push('  ' + (result.level || 'warning') + '  ' + (result.ruleId || '') + '  ' + where + '  ' + ((result.message && result.message.text) || ''));
+    const where = uri ? oneLine(uri) + ':' + line : 'line ' + line;
+    lines.push('  ' + oneLine(result.level || 'warning') + '  ' + oneLine(result.ruleId || '') + '  ' + where + '  ' + oneLine((result.message && result.message.text) || ''));
   }
   return lines.join('\n') + '\n';
 }
