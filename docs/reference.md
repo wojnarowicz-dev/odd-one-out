@@ -44,11 +44,13 @@ jobs:
   scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 20
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .odd-one-out
           key: baseline-${{ runner.os }}-${{ github.sha }}
@@ -204,6 +206,7 @@ measured along the way:
   compounds, so the condition is rarely met. The same control sample only
   passes after the wrapper is renamed to `readFileSyncWithRetry`.
 
+<a id="detector-js"></a>
 ## The js detector — JavaScript and TypeScript
 
 One grammar (`tree-sitter-typescript`) for both languages: TypeScript is a
@@ -211,6 +214,7 @@ superset of JavaScript. Verified on the material — **40 `.js` and 10 `.ts` fil
 zero parse errors**. Inline scripts are cut out of HTML with the line offset
 preserved, so the numbers in the report point at the line in the HTML.
 
+<a id="orphan"></a>
 The `orphan` rule: a name called like a function **that the page does not know**.
 A page knows its own definitions from its inline scripts, globals from the
 `<script src>` files it loads, and browser/language built-ins. **This is not a
@@ -292,6 +296,8 @@ the next run with unchanged code — `0`. A usage error (bad path, missing
 argument) exits `2`. `2` also means the run concluded nothing: an empty
 directory, or a file that will not parse, with no finding to show for the rest.
 
+<a id="detector-sql"></a>
+<a id="revoke-bez-grant-execute"></a>
 ### What the `sql` detector no longer counts — changed in 0.2.0
 
 Two kinds of finding are still printed and no longer touch the exit code.
@@ -1046,6 +1052,7 @@ all. Findings from the same site are merged into one entry — that is one
 decision for a human — with the remaining violated rules listed beside it as
 justification.
 
+<a id="detector-java"></a>
 ## How to read the output
 
 ```
@@ -1062,6 +1069,7 @@ Every finding has three sections: what is inconsistent, how it is done elsewhere
 `Type#method` carries the receiver type; `?` means the type could not be
 resolved.
 
+<a id="detector-deps"></a>
 ### States that must not be mistaken for a finding
 
 - **DIVERGENCE** — the layer is the convention, a few sites bypass it. The only
@@ -1070,6 +1078,9 @@ resolved.
   this is an unfinished transition, not a bug to fix in one place.
 - **TOO_LITTLE** — too few occurrences to speak of a convention.
 
+<a id="detector-pom"></a>
+<a id="martwy-wpis-dependencyManagement"></a>
+<a id="wpis-nieobecny-w-drzewie"></a>
 The `pom` detector splits similarly: **DEAD** (absent from the tree and declared
 nowhere — two independent witnesses) versus **TO_CHECK** (absent from the tree
 but declared — usually a tree taken from the wrong revision).
@@ -1228,6 +1239,7 @@ precisely that reason.
 
 ## Why the rule names are Polish
 
+<a id="sierota"></a>
 A finding carries a rule identifier: `sierota`, `revoke-bez-grant-execute`,
 `martwy-wpis-dependencyManagement`, `wpis-nieobecny-w-drzewie`. Everything else a
 person sees was translated; these were not, and that is **a decision rather than
@@ -1303,21 +1315,24 @@ presenting them as bugs is the fastest way to lose a user's trust.
 
 ## GitHub Actions + Code Scanning (SARIF)
 
-Run `odd-one-out` as a pull-request gate and upload SARIF 2.1.0 findings directly to GitHub Code Scanning:
+Run `odd-one-out` as a pull-request gate and upload SARIF 2.1.0 findings directly to GitHub Code Scanning. Set `upload-sarif: true` and grant `security-events: write`. The Action uploads only a SARIF file written by that run.
 
 ```yaml
 name: Convention Deviation Audit
 on: [pull_request]
 
-permissions:
-  contents: read
-  security-events: write
+permissions: {}
 
 jobs:
   audit:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       - uses: wojnarowicz-dev/odd-one-out@master
         with:
           detector: js
@@ -1325,11 +1340,7 @@ jobs:
           format: sarif
           sarif-file: odd-one-out.sarif
           fail-on-findings: true
-      - uses: github/codeql-action/upload-sarif@v4
-        if: always()
-        with:
-          sarif_file: odd-one-out.sarif
-          category: odd-one-out
+          upload-sarif: true
 ```
 
 Generate SARIF 2.1.0 locally:

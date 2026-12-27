@@ -68,6 +68,38 @@ console.log('odd-one-out — SARIF 2.1.0 tests');
   console.log('  PASS  SARIF rules carry helpUri, help, and security properties');
 }
 
+// 2c. helpUri fragments must land on documented anchors
+{
+  const samples = [
+    { detector: 'js', rule: 'orphan', file: 'page.html', line: 1, label: 'orphan' },
+    { detector: 'js', rule: 'sierota', file: 'page.html', line: 1, label: 'sierota' },
+    { detector: 'java', rule: 'setOnReady->setOnError', file: 'Player.java', line: 2, label: 'pair' },
+    { detector: 'sql', rule: 'revoke-bez-grant-execute', file: 'm.sql', line: 3, label: 'revoke' },
+    { detector: 'deps', rule: 'Fs.read', file: 'Direct1.java', line: 4, label: 'deps' },
+    { detector: 'pom', rule: 'martwy-wpis-dependencyManagement', file: 'pom.xml', line: 5, label: 'dead' },
+    { detector: 'pom', rule: 'wpis-nieobecny-w-drzewie', file: 'pom.xml', line: 6, label: 'missing' },
+  ];
+  const reference = fs.readFileSync(path.join(ROOT, 'docs', 'reference.md'), 'utf8');
+  for (const finding of samples) {
+    const doc = buildSarif({
+      detector: finding.detector,
+      root: ROOT,
+      findings: [finding],
+    }, { version: '0.5.0', baseDir: ROOT });
+    const rule = doc.runs[0].tool.driver.rules[0];
+    assert.equal(typeof rule.helpUri, 'string');
+    const hash = rule.helpUri.lastIndexOf('#');
+    assert.ok(hash > 0, finding.detector + '/' + finding.rule + ' helpUri must end with #<anchor>: ' + rule.helpUri);
+    const anchor = rule.helpUri.slice(hash + 1);
+    assert.ok(anchor.length > 0, 'helpUri anchor must be non-empty');
+    assert.ok(
+      reference.includes('<a id="' + anchor + '"></a>'),
+      'docs/reference.md is missing <a id="' + anchor + '"></a> for ' + rule.helpUri,
+    );
+  }
+  console.log('  PASS  SARIF helpUri fragments match anchors in docs/reference.md');
+}
+
 // 3. CLI test: sql --format sarif
 {
   const r = spawnSync(process.execPath, [CLI, 'sql', SQL_FIXTURE, '--config', path.join(HERE, 'fixtures', 'golden.config.json'), '--lang', 'en', '--format', 'sarif'], {

@@ -43,7 +43,13 @@ function oneLine(value) {
 }
 
 function markdownCell(value) {
-  return oneLine(value).replace(/\|/g, '\\|');
+  return oneLine(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/`/g, '&#96;')
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|');
 }
 
 /** GitHub workflow commands for every SARIF result, one per line. */
@@ -86,7 +92,9 @@ export function formatStepSummaryMarkdown(doc) {
     '| Rule | Severity | Location | Message |',
     '| --- | --- | --- | --- |',
   ];
-  for (const result of results) {
+  const limit = 50;
+  const shown = results.slice(0, limit);
+  for (const result of shown) {
     const { uri, line } = locationOf(result);
     const where = uri ? uri + ':' + line : String(line);
     rows.push('| ' + [
@@ -96,5 +104,8 @@ export function formatStepSummaryMarkdown(doc) {
       markdownCell((result.message && result.message.text) || ''),
     ].join(' | ') + ' |');
   }
+  const extra = results.length - shown.length;
+  if (extra === 1) rows.push('', '...and 1 more finding');
+  else if (extra > 1) rows.push('', '...and ' + extra + ' more findings');
   return rows.join('\n') + '\n';
 }
