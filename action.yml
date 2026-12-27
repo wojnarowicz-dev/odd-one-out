@@ -1,5 +1,5 @@
 name: 'odd-one-out — Convention Deviation Audit'
-description: 'Detect places that deviate from your project own conventions across JS/TS, Java, SQL migrations, and Maven dependencies.'
+description: 'Detect places that deviate from your project''s own conventions across JS/TS, Java, SQL migrations, and Maven dependencies.'
 branding:
   icon: 'compass'
   color: 'purple'
