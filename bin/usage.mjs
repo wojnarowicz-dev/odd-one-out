@@ -56,8 +56,9 @@ export function help(COMMANDS, code = 0) {
   w('  npx odd-one-out pom   --pom ./pom.xml --tree ./deptree.txt');
   w('');
   w(t('helpFormatSec'));
-  w('  --format <text|json|sarif>  ' + t('helpFormatOpt'));
+  w('  --format <text|json|sarif|github>  ' + t('helpFormatOpt'));
   w('  --sarif <file>              ' + t('helpSarifOpt'));
+  w('  --quiet, -q                 ' + t('helpQuietOpt'));
   w('  --mcp (mcp)                 ' + t('helpMcpOpt'));
   w('');
   w(t('helpReading'));

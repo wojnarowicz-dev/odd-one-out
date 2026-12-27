@@ -98,6 +98,7 @@ const S = {
   'helpFormatSec': { en: 'OUTPUT & INTEGRATIONS', pl: 'WYJSCIE I INTEGRACJE' },
   'helpFormatOpt': { en: 'output format on standard output (default: text)', pl: 'wybor postaci wyjscia (domyslnie postac tekstowa)' },
   'helpSarifOpt': { en: 'write SARIF 2.1.0 report to file', pl: 'zapisz raport SARIF 2.1.0 do pliku' },
+  'helpQuietOpt': { en: 'suppress non-essential standard output; exit codes and machine-readable formats stay the same', pl: 'ukryj poboczne komunikaty na standardowym wyjsciu; kody wyjscia i formaty maszynowe zostaja bez zmian' },
   'helpMcpOpt': { en: 'start MCP server over standard streams', pl: 'uruchom serwer na standardowych strumieniach' },
   'diffNeedsTwo': { en: 'diff needs two files: <previous.json> <current.json>', pl: 'diff wymaga dwoch plikow: <poprzedni.json> <biezacy.json>' },
   'rankNeedsOne': { en: 'rank needs at least one snapshot file', pl: 'rank wymaga co najmniej jednego pliku zapisu' },

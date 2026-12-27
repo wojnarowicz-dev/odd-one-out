@@ -35,6 +35,7 @@ function stripSnapshotFlags(args) {
   const out = [];
   for (let i = 0; i < (args || []).length; i++) {
     if (args[i] === '--json' || args[i] === '--format' || args[i] === '--sarif') { i++; continue; }
+    if (args[i] === '--quiet' || args[i] === '-q') continue;
     out.push(args[i]);
   }
   return out;

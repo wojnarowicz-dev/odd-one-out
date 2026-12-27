@@ -65,7 +65,9 @@ const COMMANDS = {
 const { help } = await import(new URL('./usage.mjs', import.meta.url).href);
 const usage = (code = 0) => help(COMMANDS, code);
 
-const [cmd, ...rest] = process.argv.slice(2);
+const [cmd, ...rawRest] = process.argv.slice(2);
+const quiet = rawRest.includes('--quiet') || rawRest.includes('-q');
+const rest = rawRest.filter((a) => a !== '--quiet' && a !== '-q');
 
 if (cmd === '--mcp' || cmd === 'mcp') {
   const { startMcpServer } = await import(pathToFileURL(path.join(SRC, 'mcp.mjs')).href);
@@ -156,12 +158,12 @@ if (cmd === 'rank') {
 
 const format = String(valueOf(rest, 'format', 'text')).toLowerCase();
 const sarifFile = valueOf(rest, 'sarif');
-if (format !== 'text' && format !== 'json' && format !== 'sarif') {
-  console.error(t('unknownFormat', format, 'text, json, sarif'));
+if (format !== 'text' && format !== 'json' && format !== 'sarif' && format !== 'github') {
+  console.error(t('unknownFormat', format, 'text, json, sarif, github'));
   process.exit(2);
 }
 
-if (format === 'sarif' || format === 'json' || sarifFile) {
+if (format === 'sarif' || format === 'json' || format === 'github' || sarifFile) {
   const { buildSarif, notesFromDetectorStdout } = await import(pathToFileURL(path.join(SRC, 'sarif.mjs')).href);
   const cleaned = [];
   let userJson = null;
@@ -230,7 +232,7 @@ if (format === 'sarif' || format === 'json' || sarifFile) {
 
   if (child.stderr) process.stderr.write(child.stderr);
 
-  const sarifDoc = (format === 'sarif' || sarifFile)
+  const sarifDoc = (format === 'sarif' || format === 'github' || sarifFile)
     ? buildSarif(snap, { baseDir: process.cwd(), notifications: notesFromDetectorStdout(child.stdout) })
     : null;
   if (sarifFile && sarifDoc) {
@@ -247,15 +249,18 @@ if (format === 'sarif' || format === 'json' || sarifFile) {
     out = JSON.stringify(sarifDoc, null, 2) + '\n';
   } else if (format === 'json') {
     out = JSON.stringify(snap, null, 2) + '\n';
+  } else if (format === 'github' && sarifDoc) {
+    const { formatGithubAnnotations } = await import(pathToFileURL(path.join(SRC, 'github.mjs')).href);
+    out = formatGithubAnnotations(sarifDoc);
   } else if (!userJson) {
     // Injected --json would add a saved-run line for a temp file that is already gone.
     const textRun = spawnSync(process.execPath, [path.join(SRC, COMMANDS[cmd].module), ...cleaned], {
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
     });
-    out = textRun.stdout || '';
+    out = quiet ? '' : (textRun.stdout || '');
   } else {
-    out = child.stdout || '';
+    out = quiet ? '' : (child.stdout || '');
   }
   const exitCode = child.status ?? 0;
   process.stdout.write(out, () => process.exit(exitCode));
@@ -264,5 +269,13 @@ if (format === 'sarif' || format === 'json' || sarifFile) {
 
 // The detectors read process.argv.slice(2) — we swap it so they behave as if
 // they had been started directly.
+if (quiet) {
+  const textRun = spawnSync(process.execPath, [path.join(SRC, COMMANDS[cmd].module), ...rest], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (textRun.stderr) process.stderr.write(textRun.stderr);
+  process.exit(textRun.status ?? 2);
+}
 process.argv = [process.argv[0], path.join(SRC, COMMANDS[cmd].module), ...rest];
 await import(pathToFileURL(path.join(SRC, COMMANDS[cmd].module)).href);

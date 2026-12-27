@@ -65,27 +65,18 @@ npx odd-one-out java ./src/main/java
 name: Convention Deviation Audit
 on: [pull_request]
 
-permissions:
-  contents: read
-  security-events: write
+permissions: {}
 
 jobs:
   audit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: wojnarowicz-dev/odd-one-out@master
-        with:
-          detector: js
-          path: .
-          format: sarif
-          sarif-file: odd-one-out.sarif
-          fail-on-findings: true
-      - uses: github/codeql-action/upload-sarif@v4
-        if: always()
-        with:
-          sarif_file: odd-one-out.sarif
-          category: odd-one-out
 ```
 
 Workflow z bazą, który zgłasza tylko to, co nowe:
@@ -95,13 +86,16 @@ name: odd-one-out
 on:
   push:
   pull_request:
-permissions:
-  contents: read
+permissions: {}
 jobs:
   scan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 20

@@ -14,7 +14,7 @@ inputs:
     required: false
     default: '.'
   format:
-    description: 'Output format: sarif, json, or text'
+    description: 'Output format: sarif, json, github, or text'
     required: false
     default: 'sarif'
   sarif-file:
@@ -25,6 +25,14 @@ inputs:
     description: 'Fail the workflow step when findings are reported (true or false)'
     required: false
     default: 'true'
+  annotations:
+    description: 'Emit GitHub workflow annotations for each finding (true or false)'
+    required: false
+    default: 'true'
+  upload-sarif:
+    description: 'Upload the SARIF file with github/codeql-action/upload-sarif (true or false)'
+    required: false
+    default: 'false'
 
 outputs:
   findings-count:
@@ -40,8 +48,8 @@ runs:
     - name: Install action dependencies
       shell: bash
       run: |
-        if [ ! -d "${{ github.action_path }}/node_modules" ]; then
-          npm ci --omit=dev --ignore-scripts --prefix "${{ github.action_path }}"
+        if [ ! -d "$GITHUB_ACTION_PATH/node_modules" ]; then
+          npm ci --omit=dev --ignore-scripts --prefix "$GITHUB_ACTION_PATH"
         fi
 
     - name: Run odd-one-out
@@ -53,6 +61,7 @@ runs:
         INPUT_FORMAT: ${{ inputs.format }}
         INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
         INPUT_FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
+        INPUT_ANNOTATIONS: ${{ inputs.annotations }}
       run: |
         set +e
         OUT_FILE="$(mktemp "${RUNNER_TEMP:-/tmp}/odd-one-out-output.XXXXXX")"
@@ -64,9 +73,8 @@ runs:
           ARGS+=("--sarif" "$INPUT_SARIF_FILE")
         fi
 
-        node "${{ github.action_path }}/bin/odd-one-out.mjs" "${ARGS[@]}" > "$OUT_FILE"
+        node "$GITHUB_ACTION_PATH/bin/odd-one-out.mjs" "${ARGS[@]}" > "$OUT_FILE"
         EXIT_CODE=$?
-        cat "$OUT_FILE"
 
         FINDINGS_COUNT=0
         if [ -f "$INPUT_SARIF_FILE" ]; then
@@ -76,6 +84,19 @@ runs:
         echo "findings_count=$FINDINGS_COUNT" >> "$GITHUB_OUTPUT"
         echo "sarif_file=$INPUT_SARIF_FILE" >> "$GITHUB_OUTPUT"
 
+        if [ "$INPUT_FORMAT" = "sarif" ]; then
+          node "$GITHUB_ACTION_PATH/bin/action-report.mjs" --sarif "$INPUT_SARIF_FILE" --annotations "$INPUT_ANNOTATIONS"
+        else
+          cat "$OUT_FILE"
+          if [ -f "$INPUT_SARIF_FILE" ]; then
+            EXTRA_ANNOTATIONS="$INPUT_ANNOTATIONS"
+            if [ "$INPUT_FORMAT" = "github" ]; then
+              EXTRA_ANNOTATIONS="false"
+            fi
+            node "$GITHUB_ACTION_PATH/bin/action-report.mjs" --sarif "$INPUT_SARIF_FILE" --annotations "$EXTRA_ANNOTATIONS" --human false
+          fi
+        fi
+
         if [ "$EXIT_CODE" -eq 2 ]; then
           exit 2
         fi
@@ -83,3 +104,10 @@ runs:
           exit "$EXIT_CODE"
         fi
         exit 0
+
+    - name: Upload SARIF
+      if: ${{ inputs.upload-sarif == 'true' }}
+      uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
+        category: odd-one-out

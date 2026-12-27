@@ -45,6 +45,29 @@ console.log('odd-one-out — SARIF 2.1.0 tests');
   console.log('  PASS  unit builder maps rules, severities, and locations');
 }
 
+// 2b. Unit test: SARIF 2.1.0 rule metadata for code scanning
+{
+  const doc = buildSarif({
+    detector: 'sql',
+    root: ROOT,
+    findings: [
+      { id: 'abc123', detector: 'sql', rule: 'rls-policy', file: 'migrations/001.sql', line: 10, anchor: 'users', label: 'missing RLS' },
+    ],
+  }, { version: '0.4.0', baseDir: ROOT });
+  const rule = doc.runs[0].tool.driver.rules[0];
+  assert.equal(typeof rule.helpUri, 'string');
+  assert.ok(rule.helpUri.startsWith('https://'), 'helpUri must be an https URL');
+  assert.equal(typeof rule.help?.text, 'string');
+  assert.ok(rule.help.text.length > 0, 'help.text must be non-empty');
+  assert.equal(typeof rule.help?.markdown, 'string');
+  assert.ok(rule.help.markdown.length > 0, 'help.markdown must be non-empty');
+  assert.equal(typeof rule.properties?.['security-severity'], 'string');
+  assert.match(rule.properties['security-severity'], /^\d+(\.\d+)?$/);
+  assert.ok(Array.isArray(rule.properties.tags) && rule.properties.tags.length > 0, 'tags must be a non-empty array');
+  assert.equal(rule.properties.precision, 'high');
+  console.log('  PASS  SARIF rules carry helpUri, help, and security properties');
+}
+
 // 3. CLI test: sql --format sarif
 {
   const r = spawnSync(process.execPath, [CLI, 'sql', SQL_FIXTURE, '--config', path.join(HERE, 'fixtures', 'golden.config.json'), '--lang', 'en', '--format', 'sarif'], {
