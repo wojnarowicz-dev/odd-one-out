@@ -1325,10 +1325,11 @@ jobs:
           format: sarif
           sarif-file: odd-one-out.sarif
           fail-on-findings: true
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: odd-one-out.sarif
+          category: odd-one-out
 ```
 
 Generate SARIF 2.1.0 locally:
