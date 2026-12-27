@@ -16,6 +16,8 @@
 
 </div>
 
+Five detectors: `js` finds a name called like a function that the page does not know, `java` compares call pairs on the same receiver, `deps` finds a shared layer that a few sites bypass, `sql` finds a `revoke` without `grant execute` in the same migration, and `pom` finds a dead `dependencyManagement` entry.
+
 ## Quick Start
 
 ```
@@ -85,6 +87,8 @@ jobs:
 <details>
 <summary>Baseline workflow (report only new deviations)</summary>
 
+This workflow compares the checkout against the pull request base commit on `pull_request`, or against the previous commit on `push`. It records that commit as the baseline first, then scans the current checkout against the snapshot, so the job reports only new deviations.
+
 ```yaml
 name: odd-one-out
 on:
@@ -100,15 +104,27 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .odd-one-out
-          key: baseline-${{ runner.os }}-${{ github.sha }}
-          restore-keys: |
-            baseline-${{ runner.os }}-
+      - name: Record the baseline snapshot
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          base="$BASE"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            echo "No baseline commit is available; the current scan will treat every finding as new."
+            exit 0
+          fi
+          git worktree add "$RUNNER_TEMP/odd-one-out-base" "$base"
+          set +e
+          npx odd-one-out js "$RUNNER_TEMP/odd-one-out-base" --json .odd-one-out/js.json
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+            exit "$status"
+          fi
       - run: npx odd-one-out js . --json .odd-one-out/js.json
 ```
 
