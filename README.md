@@ -10,7 +10,7 @@
 
 <sub>Claude Code plugin · MCP server · GitHub Action · Node 18+ · Linux and Windows</sub>
 
-[Quick Start](#quick-start) · [GitHub Action](#github-action) · [MCP](#mcp) · [Reference](docs/reference.md) · [Polish](README.pl.md)
+[Quick Start](#quick-start) · [GitHub Action](#github-action) · [MCP](#mcp) · [Reference](docs/reference.md)
 
 ![odd-one-out js . catching persistDraft on a notes page](https://raw.githubusercontent.com/wojnarowicz-dev/odd-one-out/master/docs/demo.svg)
 
@@ -25,31 +25,6 @@ npx odd-one-out js .
 Pure WASM, no native build. Node 18 or newer. Java, JavaScript, TypeScript, Maven `pom.xml`, and SQL migrations.
 
 This page describes 0.5.0. npm still serves 0.4.0; until 0.5.0 is published, install the current code in your project with `npm install -D github:wojnarowicz-dev/odd-one-out` and the command above will use it.
-
-A notes page defines `openEditor`, `closeEditor`, and `saveNote`. One leftover call remains:
-
-```
-# odd-one-out / js: a name called like a function, defined nowhere
-root=.
-pages with inline scripts=1  inline blocks=1  script files=1
-rule=orphan  exclusions=12 (defaults)
-ORPHANS=1
-
-## [1] persistDraft  —  index.html:21
-
-   WHAT IS INCONSISTENT
-     Called like a function (1x on this page), but the page does not know it:
-     no definition in its inline scripts, none of the loaded <script src> files exposes it,
-     and it is not a built-in.
-     The page defines 3 other names and those are all recognised.
-
-   READY-MADE FIX (not applied)
-     Remove the call or restore the definition. If it is a leftover from a removed
-     function — delete line index.html:21.
-     If this is deliberate, add next to it:  // odd-one-out: ok — reason
-
-summary: actionable=1  explained=0  notApplicable=0  unreachable=0
-```
 
 `persistDraft` is called once and defined nowhere on that page. The other three names are recognised.
 
@@ -156,7 +131,5 @@ npx odd-one-out js . --format sarif
 ## Reference
 
 The full manual — detectors, muting, ranking, measurements, and limitations — lives in [docs/reference.md](docs/reference.md).
-
-*Polish version: [README.pl.md](README.pl.md) · [docs/reference.pl.md](docs/reference.pl.md).*
 
 Related MIT tools: [looks-clean](https://github.com/wojnarowicz-dev/looks-clean), [said-vs-done](https://github.com/wojnarowicz-dev/said-vs-done), [supadrift](https://github.com/wojnarowicz-dev/supadrift). History: [CHANGELOG.md](CHANGELOG.md).
