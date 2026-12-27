@@ -12,9 +12,9 @@
 //
 // MATERIAL. Four of the five answers live in private repositories, so this
 // suite cannot run on a bare clone. Paths are overridable:
-//     OOO_VAA      VideoAudioAnalyzer checkout
-//     OOO_WEB      VideoAnalyzerProWeb checkout
-//     OOO_DEPTREE  output of `mvn -o -B dependency:tree` for VideoAudioAnalyzer
+//     OOO_VAA      sample-java-app checkout
+//     OOO_WEB      sample-web-app checkout
+//     OOO_DEPTREE  output of `mvn -o -B dependency:tree` for sample-java-app
 // Where a fixture can be reconstructed cheaply from git it is reconstructed
 // here (git show / git archive); Maven is never run for you, because a tree
 // taken from the wrong revision produces false findings.
@@ -31,8 +31,8 @@ const CLI = path.join(HERE, '..', 'bin', 'odd-one-out.mjs');
 // path would carry one machine's account name into a public repository and
 // would be wrong for everyone else anyway. Override with OOO_VAA / OOO_WEB.
 const NEXT_TO_REPO = path.join(HERE, '..', '..');
-const VAA = process.env.OOO_VAA || path.join(NEXT_TO_REPO, 'VideoAudioAnalyzer');
-const WEB = process.env.OOO_WEB || path.join(NEXT_TO_REPO, 'VideoAnalyzerProWeb');
+const VAA = process.env.OOO_VAA || path.join(NEXT_TO_REPO, 'sample-java-app');
+const WEB = process.env.OOO_WEB || path.join(NEXT_TO_REPO, 'sample-web-app');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ooo-known-'));
 
 const results = [];
@@ -151,8 +151,11 @@ const SQL_REPAIRED = '20260901150000';
     record('closeAiReqLightbox (js)', 'SKIP', why);
   } else {
     const { findings } = run(['js', path.join(outDir, 'main')]);
+    // Match the known site by the called name and line. The extracted checkout
+    // keeps whatever page filename it already has; a placeholder name here
+    // would miss a finding the detector still reports.
     const hit = (findings || []).find(f =>
-      f.anchor === 'closeAiReqLightbox' && f.file.endsWith('VideoAnalyzerPro.html') && f.line === 9464);
+      f.anchor === 'closeAiReqLightbox' && /\.html$/i.test(f.file) && f.line === 9464);
     record('closeAiReqLightbox (js)', hit ? 'PASS' : 'FAIL',
       hit ? hit.file + ':' + hit.line : 'not among ' + (findings ? findings.length : '?') + ' findings');
   }
