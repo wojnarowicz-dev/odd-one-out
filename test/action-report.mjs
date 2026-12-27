@@ -43,6 +43,72 @@ const sample = {
   console.log('  PASS  step summary markdown lists findings or a clean pass');
 }
 
+function findingDoc(count, messageFor) {
+  return {
+    runs: [{
+      results: Array.from({ length: count }, (_, i) => ({
+        ruleId: 'odd-one-out/js/orphan',
+        level: 'warning',
+        message: { text: messageFor ? messageFor(i) : ('finding ' + (i + 1)) },
+        locations: [{
+          physicalLocation: {
+            artifactLocation: { uri: 'page.html' },
+            region: { startLine: i + 1 },
+          },
+        }],
+      })),
+    }],
+  };
+}
+
+{
+  const md50 = formatStepSummaryMarkdown(findingDoc(50));
+  const rows50 = md50.split('\n').filter((line) => line.startsWith('| odd-one-out/'));
+  assert.equal(rows50.length, 50, '50 findings must render 50 table rows');
+  assert.doesNotMatch(md50, /more finding/);
+  console.log('  PASS  step summary with 50 findings has no overflow note');
+}
+
+{
+  const md51 = formatStepSummaryMarkdown(findingDoc(51));
+  const rows51 = md51.split('\n').filter((line) => line.startsWith('| odd-one-out/'));
+  assert.equal(rows51.length, 50, '51 findings must still render 50 table rows');
+  assert.match(md51, /\.\.\.and 1 more finding$/m);
+  assert.doesNotMatch(md51, /more findings/);
+  console.log('  PASS  step summary with 51 findings notes 1 more finding');
+}
+
+{
+  const md52 = formatStepSummaryMarkdown(findingDoc(52));
+  const rows52 = md52.split('\n').filter((line) => line.startsWith('| odd-one-out/'));
+  assert.equal(rows52.length, 50, '52 findings must still render 50 table rows');
+  assert.match(md52, /\.\.\.and 2 more findings$/m);
+  console.log('  PASS  step summary with 52 findings notes 2 more findings');
+}
+
+{
+  const md = formatStepSummaryMarkdown({
+    runs: [{
+      results: [{
+        ruleId: 'odd-one-out/js/orphan',
+        level: 'warning',
+        message: { text: 'use <x> & `code` \\ path | pipe\nnext' },
+        locations: [{
+          physicalLocation: {
+            artifactLocation: { uri: 'a<b>.html' },
+            region: { startLine: 3 },
+          },
+        }],
+      }],
+    }],
+  });
+  assert.match(md, /a&lt;b&gt;\.html:3/);
+  assert.match(md, /use &lt;x&gt; &amp; &#96;code&#96; \\\\ path \\| pipe next/);
+  assert.doesNotMatch(md, /<x>/);
+  assert.doesNotMatch(md, /`code`/);
+  console.log('  PASS  step summary escapes HTML, backticks, backslashes, and pipes');
+}
+
 {
   const human = formatHumanSummary(sample);
   assert.match(human, /1 finding/);
@@ -127,15 +193,15 @@ const sample = {
   const yml = fs.readFileSync(ACTION, 'utf8');
   assert.match(yml, /annotations:/);
   assert.match(yml, /upload-sarif:/);
-  assert.match(yml, /github\/codeql-action\/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea/);
-  assert.match(yml, /# v4\.39\.4/);
+  assert.match(yml, /github\/codeql-action\/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c/);
+  assert.match(yml, /# v4\.39\.7/);
   assert.doesNotMatch(yml, /\$\{\{\s*github\.action_path\s*\}\}/);
   assert.match(yml, /GITHUB_ACTION_PATH/);
   assert.match(yml, /INPUT_FORMAT" = "sarif"/);
   assert.match(yml, /action-report\.mjs/);
   assert.match(yml, /tr '\[:upper:\]' '\[:lower:\]'/);
   assert.match(yml, /REPORT_CODE/);
-  assert.match(yml, /always\(\) && inputs\.upload-sarif == 'true'/);
+  assert.match(yml, /always\(\) && inputs\.upload-sarif == 'true' && steps\.run\.outputs\.sarif_ready == 'true'/);
   const runBlocks = [...yml.matchAll(/run: \|([\s\S]*?)(?=\n    - |\n*$)/g)].map((m) => m[1]);
   assert.ok(runBlocks.length >= 1, 'action.yml must keep bash run steps');
   for (const block of runBlocks) {
@@ -173,7 +239,9 @@ const sample = {
   assert.doesNotMatch(readme, /detector: js\n\s+path: \.\n\s+format: sarif/);
   assert.match(readme, /permissions:\s*\{\}/);
   assert.match(readme, /ubuntu-24\.04/);
-  assert.match(readme, /actions\/checkout@v6/);
+  assert.match(readme, /actions\/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6\.1\.0/);
+  assert.match(readme, /upload-sarif: true/);
+  assert.match(readme, /security-events: write/);
   assert.match(readme, /persist-credentials:\s*false/);
   assert.doesNotMatch(readme, /README\.pl\.md/);
   console.log('  PASS  SECURITY.md, Dependabot, workflows, and README follow the hygiene contract');

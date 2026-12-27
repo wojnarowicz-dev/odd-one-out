@@ -48,11 +48,39 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - uses: wojnarowicz-dev/odd-one-out@master
 ```
+
+<details>
+<summary>Code Scanning (upload SARIF)</summary>
+
+`upload-sarif: true` needs `security-events: write`. The Action uploads only when the scan wrote a fresh SARIF file.
+
+```yaml
+name: Convention Deviation Audit
+on: [pull_request]
+
+permissions: {}
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: wojnarowicz-dev/odd-one-out@master
+        with:
+          upload-sarif: true
+```
+
+</details>
 
 <details>
 <summary>Baseline workflow (report only new deviations)</summary>
@@ -69,13 +97,13 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .odd-one-out
           key: baseline-${{ runner.os }}-${{ github.sha }}

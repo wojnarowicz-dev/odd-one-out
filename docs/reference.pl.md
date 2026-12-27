@@ -1303,15 +1303,18 @@ Uruchom `odd-one-out` jako bramke pull requesta i wyslij wyniki SARIF 2.1.0 pros
 name: Convention Deviation Audit
 on: [pull_request]
 
-permissions:
-  contents: read
-  security-events: write
+permissions: {}
 
 jobs:
   audit:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       - uses: wojnarowicz-dev/odd-one-out@master
         with:
           detector: js
@@ -1319,11 +1322,7 @@ jobs:
           format: sarif
           sarif-file: odd-one-out.sarif
           fail-on-findings: true
-      - uses: github/codeql-action/upload-sarif@v4
-        if: always()
-        with:
-          sarif_file: odd-one-out.sarif
-          category: odd-one-out
+          upload-sarif: true
 ```
 
 Wygeneruj SARIF 2.1.0 lokalnie:

@@ -5,6 +5,13 @@ All notable changes to this project are recorded here. The format follows
 
 ## Unreleased
 
+* The README and reference document `upload-sarif: true` with `security-events: write`.
+* The Action step summary escapes HTML, backticks, backslashes, and pipes, and lists at most 50 findings.
+* SARIF upload runs only when that step wrote a fresh SARIF file (`sarif-ready`).
+* An empty `sarif-file` input no longer breaks the Action: the scan writes a temporary SARIF report, then deletes it.
+* `format: json` keeps Action stdout as pure JSON, without workflow annotations.
+* SARIF `helpUri` values point at detector and rule anchors in `docs/reference.md`.
+* Workflow and documentation examples pin GitHub Actions to commit SHAs.
 * SARIF 2.1.0 rules now carry `helpUri`, `help`, and GitHub code-scanning properties (`security-severity`, `tags`, `precision`).
 * `--format github` prints GitHub workflow annotations. `--quiet` / `-q` hides the text report and keeps exit codes plus machine-readable output.
 * The GitHub Action writes a Markdown summary to `$GITHUB_STEP_SUMMARY`, prints a short stdout summary instead of raw SARIF, annotates pull requests by default, and can upload SARIF when `upload-sarif` is `true`. Upload still runs when findings fail the scan step.

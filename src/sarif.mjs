@@ -9,6 +9,20 @@ const PKG = require('../package.json');
 
 export const SARIF_SCHEMA = 'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json';
 export const INFO_URI = 'https://github.com/wojnarowicz-dev/odd-one-out';
+export const REFERENCE_URI = INFO_URI + '/blob/master/docs/reference.md';
+
+const RULE_HELP_ANCHORS = new Set([
+  'sierota',
+  'orphan',
+  'revoke-bez-grant-execute',
+  'martwy-wpis-dependencyManagement',
+  'wpis-nieobecny-w-drzewie',
+]);
+
+function helpAnchor(detector, ruleName) {
+  if (RULE_HELP_ANCHORS.has(ruleName)) return ruleName;
+  return 'detector-' + detector;
+}
 
 function fingerprintOf(ruleId, file, line, anchor) {
   return crypto.createHash('sha256')
@@ -101,7 +115,7 @@ export function buildSarif(snapshot = {}, opts = {}) {
         full,
         help: full + ' Review the cited location and restore the surrounding convention, or record a deliberate exception.',
         markdown: '**' + ruleId + '**\n\n' + full + '\n\nReview the cited location and restore the surrounding convention, or record a deliberate exception.',
-        helpUri: INFO_URI + '/blob/master/docs/reference.md',
+        helpUri: REFERENCE_URI + '#' + helpAnchor(det, ruleName),
         tags: ['convention', det, ruleName],
         securitySeverity: '4.0',
         level: 'warning',
