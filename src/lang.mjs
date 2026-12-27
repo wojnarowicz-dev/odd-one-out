@@ -332,7 +332,7 @@ const S = {
   'depsBody': { en: '     {0}.{1} is called directly in {2} class(es), although {3} others go via {4}.', pl: '     {0}.{1} jest wolane wprost w {2} klasie/ach, choc {3} innych idzie przez {4}.' },
   'depsLayer': { en: '     layer: {0}:{1}', pl: '     warstwa: {0}:{1}' },
   'depsCheckReturn': { en: '     // check the return type — {0}', pl: '     // sprawdz zwracany typ — {0}' },
-  'depsAddImport': { en: '     // add the import: import {0};', pl: '     // dolóz import: import {0};' },
+  'depsAddImport': { en: '     // add the import: import {0};', pl: '     // dołóż import: import {0};' },
 };
 
 // Exported for test/lang-check.mjs, which compares the two languages key by
