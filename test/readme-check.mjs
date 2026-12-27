@@ -298,8 +298,9 @@ for (const [name, file] of PAGES) {
 }
 
 // ---------------------------------------------------------------- 4. example
-// The README shows a sample JS finding. Output format changes most often and
-// most quietly of anything, so we check it BY RUNNING the tool.
+// The README shows a sample JS finding, now on the first screen as docs/demo.svg.
+// Output format changes most often and most quietly of anything, so we check it
+// BY RUNNING the tool.
 {
   const output = run(['js', 'test/fixtures/js', '--config', CONFIG, '--lang', 'en']).out;
   const required = [
@@ -319,23 +320,30 @@ for (const [name, file] of PAGES) {
     ok('example', 'js section order', 'as in the README');
   else fail('example', 'js section order', 'different from the README');
 
-  const inReadme = read(EN).match(/^## \[\d+\] \S+\s+—\s+\S+:\d+/m);
-  if (inReadme) ok('example', 'README shows this header shape', inReadme[0].slice(0, 52) + '...');
-  else fail('example', 'README shows this header shape', 'did not find it in the README');
+  // The first screen now carries the sample finding in the embedded demo SVG
+  // rather than as a duplicated CLI dump in the README. The tool is still run
+  // above; these checks only ask that the documented sample — README prose or
+  // the SVG the README embeds — still matches that run.
+  const svgPath = path.join(ROOT, 'docs', 'demo.svg');
+  const svg = fs.existsSync(svgPath) ? fs.readFileSync(svgPath, 'utf8') : '';
+  const documented = read(EN) + '\n' + svg;
 
-  if (/persistDraft/.test(read(EN)) && /index\.html:21/.test(read(EN)))
+  const inReadme = documented.match(/## \[\d+\] \S+\s+—\s+\S+:\d+/);
+  if (inReadme) ok('example', 'README shows this header shape', inReadme[0].slice(0, 52) + '...');
+  else fail('example', 'README shows this header shape', 'did not find it in the README or demo.svg');
+
+  if (/persistDraft/.test(read(EN)) && /index\.html:21/.test(documented))
     ok('example', 'README shows the persistDraft finding', 'index.html:21');
   else fail('example', 'README shows the persistDraft finding', 'missing persistDraft / index.html:21');
 
-  if (/^rule=orphan\b/m.test(read(EN)))
+  if (/rule=orphan\b/.test(documented))
     ok('example', 'README shows rule=orphan', 'matches the English run');
   else fail('example', 'README shows rule=orphan', 'the README still has the old label');
 
-  if (fs.existsSync(path.join(ROOT, 'docs', 'demo.svg')))
+  if (fs.existsSync(svgPath))
     ok('example', 'docs/demo.svg exists', 'embedded in the README');
   else fail('example', 'docs/demo.svg exists', 'the README embeds the demo, the file is missing');
 
-  const svg = fs.readFileSync(path.join(ROOT, 'docs', 'demo.svg'), 'utf8');
   if (/rule=orphan\b/.test(svg) && !/rule=sierota\b/.test(svg))
     ok('example', 'demo.svg shows rule=orphan', 'matches the README');
   else fail('example', 'demo.svg shows rule=orphan', 'the SVG does not match the English output');
