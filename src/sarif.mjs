@@ -92,11 +92,18 @@ export function buildSarif(snapshot = {}, opts = {}) {
     const ruleId = 'odd-one-out/' + det + '/' + ruleName;
     if (!ruleIndexById.has(ruleId)) {
       ruleIndexById.set(ruleId, usedRules.length);
+      const short = 'Convention deviation detected by ' + det + ' (' + ruleName + ').';
+      const full = 'This site deviates from the dominant convention observed across sibling code in the same repository (' + det + ' / ' + ruleName + ').';
       usedRules.push({
         id: ruleId,
         name: (det + '_' + ruleName).replace(/[^a-zA-Z0-9_]/g, '_'),
-        short: 'Convention deviation detected by ' + det + ' (' + ruleName + ').',
-        full: 'This site deviates from the dominant convention observed across sibling code in the same repository (' + det + ' / ' + ruleName + ').',
+        short,
+        full,
+        help: full + ' Review the cited location and restore the surrounding convention, or record a deliberate exception.',
+        markdown: '**' + ruleId + '**\n\n' + full + '\n\nReview the cited location and restore the surrounding convention, or record a deliberate exception.',
+        helpUri: INFO_URI + '/blob/master/docs/reference.md',
+        tags: ['convention', det, ruleName],
+        securitySeverity: '4.0',
         level: 'warning',
       });
     }
@@ -134,7 +141,14 @@ export function buildSarif(snapshot = {}, opts = {}) {
           name: r.name,
           shortDescription: { text: r.short },
           fullDescription: { text: r.full },
+          helpUri: r.helpUri,
+          help: { text: r.help, markdown: r.markdown },
           defaultConfiguration: { level: r.level },
+          properties: {
+            'security-severity': r.securitySeverity,
+            tags: r.tags,
+            precision: 'high',
+          },
         })),
       },
     },

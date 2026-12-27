@@ -8,15 +8,23 @@
   "bin": {
     "odd-one-out": "bin/odd-one-out.mjs"
   },
+  "exports": {
+    ".": "./bin/odd-one-out.mjs",
+    "./sarif": "./src/sarif.mjs",
+    "./github": "./src/github.mjs",
+    "./package.json": "./package.json"
+  },
   "files": [
     "bin",
     "src",
     "skills",
+    "action.yml",
     "README.md",
     "README.pl.md",
     "docs",
     "CHANGELOG.md",
-    "LICENSE"
+    "LICENSE",
+    "SECURITY.md"
   ],
   "repository": {
     "type": "git",
@@ -37,7 +45,7 @@
     "known-answers": "node test/known-answers.mjs",
     "golden": "node test/golden.mjs",
     "sql-types": "node test/sql-types.mjs",
-    "test": "node test/golden.mjs && node test/sql-types.mjs && node test/resilience.mjs && node test/baseline.mjs && node test/lang-check.mjs && node test/readme-check.mjs && node test/sarif.mjs && node test/mcp.mjs && node test/deps-states.mjs && node test/js-unread-scripts.mjs && node test/english-labels.mjs",
+    "test": "node test/golden.mjs && node test/sql-types.mjs && node test/resilience.mjs && node test/baseline.mjs && node test/lang-check.mjs && node test/readme-check.mjs && node test/sarif.mjs && node test/github-format.mjs && node test/action-report.mjs && node test/mcp.mjs && node test/deps-states.mjs && node test/js-unread-scripts.mjs && node test/english-labels.mjs",
     "english-labels": "node test/english-labels.mjs",
     "deps-states": "node test/deps-states.mjs",
     "js-unread-scripts": "node test/js-unread-scripts.mjs",

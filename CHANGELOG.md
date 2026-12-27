@@ -5,6 +5,9 @@ All notable changes to this project are recorded here. The format follows
 
 ## Unreleased
 
+* SARIF 2.1.0 rules now carry `helpUri`, `help`, and GitHub code-scanning properties (`security-severity`, `tags`, `precision`).
+* `--format github` prints GitHub workflow annotations. `--quiet` / `-q` hides the text report and keeps exit codes plus machine-readable output.
+* The GitHub Action writes a Markdown summary to `$GITHUB_STEP_SUMMARY`, prints a short stdout summary instead of raw SARIF, annotates pull requests by default, and can upload SARIF when `upload-sarif` is `true`. Upload still runs when findings fail the scan step.
 * Remaining Polish comments, test names, and fixture notes are in English.
   Polish documentation, `--lang pl` strings, and rule identifiers are unchanged.
 * `--lang en` prints the `deps` heading in English, and the labels stored in

@@ -86,6 +86,7 @@ export const VALUE_FLAGS = new Set([
 export function firstPositional(argv, valueFlags = VALUE_FLAGS) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    if (a === '-q' || a === '-h' || a === '-v') continue;
     if (a.startsWith('--')) {
       if (valueFlags.has(a.slice(2))) i++;   // skip its value
       continue;
