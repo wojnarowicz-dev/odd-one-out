@@ -151,8 +151,11 @@ const SQL_REPAIRED = '20260901150000';
     record('closeAiReqLightbox (js)', 'SKIP', why);
   } else {
     const { findings } = run(['js', path.join(outDir, 'main')]);
+    // Match the known site by the called name and line. The extracted checkout
+    // keeps whatever page filename it already has; a placeholder name here
+    // would miss a finding the detector still reports.
     const hit = (findings || []).find(f =>
-      f.anchor === 'closeAiReqLightbox' && f.file.endsWith('sample-web-app.html') && f.line === 9464);
+      f.anchor === 'closeAiReqLightbox' && /\.html$/i.test(f.file) && f.line === 9464);
     record('closeAiReqLightbox (js)', hit ? 'PASS' : 'FAIL',
       hit ? hit.file + ':' + hit.line : 'not among ' + (findings ? findings.length : '?') + ' findings');
   }
