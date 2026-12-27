@@ -63,7 +63,8 @@ jobs:
           category: odd-one-out
 ```
 
-A baseline workflow that reports only what is new:
+<details>
+<summary>Baseline workflow (report only new deviations)</summary>
 
 ```yaml
 name: odd-one-out
@@ -79,7 +80,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - uses: actions/cache@v4
         with:
           path: .odd-one-out
@@ -88,6 +89,8 @@ jobs:
             baseline-${{ runner.os }}-
       - run: npx odd-one-out js . --json .odd-one-out/js.json
 ```
+
+</details>
 
 Generate SARIF locally:
 
