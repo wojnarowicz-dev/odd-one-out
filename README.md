@@ -119,7 +119,7 @@ jobs:
             exit 0
           fi
           if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
-            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 -w0)" fetch --no-tags origin "$base" || true
+            git -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 -w0)" fetch --no-tags origin "$base" || true
           fi
           if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
             echo "Baseline commit $base is not available; the current scan will treat every finding as new."
