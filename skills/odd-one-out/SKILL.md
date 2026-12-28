@@ -20,13 +20,13 @@ skip single-function bug hunts.
 ## CLI
 
 ```bash
-npx odd-one-out js    <web-project-dir>
-npx odd-one-out java  <java-source-dir>
-npx odd-one-out deps  <java-source-dir>
-npx odd-one-out sql   <migrations-dir>
-npx odd-one-out pom   --pom <pom.xml> --tree <deptree.txt>
-npx odd-one-out rank  .odd-one-out/java.json .odd-one-out/sql.json
-npx odd-one-out --mcp
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" js    <web-project-dir>
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" java  <java-source-dir>
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" deps  <java-source-dir>
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" sql   <migrations-dir>
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" pom   --pom <pom.xml> --tree <deptree.txt>
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" rank  .odd-one-out/java.json .odd-one-out/sql.json
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" --mcp
 ```
 
 `--lang en` is the default. English `js` output prints `rule=orphan`.
@@ -41,7 +41,7 @@ or bad usage.
 
 ```bash
 mvn -o -B dependency:tree > deptree.txt
-npx odd-one-out pom --pom pom.xml --tree deptree.txt
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" pom --pom pom.xml --tree deptree.txt
 ```
 
 The tree must match the same `pom.xml` revision and profile set. `mvn -P X`
@@ -51,8 +51,8 @@ findings. If Maven cannot run, skip `pom`.
 ## SARIF
 
 ```bash
-npx odd-one-out js . --format sarif
-npx odd-one-out js . --sarif odd-one-out.sarif
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" js . --format sarif
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" js . --sarif odd-one-out.sarif
 ```
 
 ## MCP
@@ -61,8 +61,8 @@ npx odd-one-out js . --sarif odd-one-out.sarif
 {
   "mcpServers": {
     "odd-one-out": {
-      "command": "npx",
-      "args": ["-y", "odd-one-out", "--mcp"]
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs", "--mcp"]
     }
   }
 }

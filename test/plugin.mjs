@@ -59,8 +59,31 @@ for (const keyword of manifest.keywords) {
 assert.ok(fs.existsSync(COMMAND), 'commands/odd-one-out.md must exist');
 const command = fs.readFileSync(COMMAND, 'utf8');
 assert.ok(command.trim().length > 0, 'commands/odd-one-out.md must be non-empty');
-assert.match(command, /npx odd-one-out/, 'the slash command must tell Claude to run the CLI');
+assert.match(command, /node "\$\{CLAUDE_PLUGIN_ROOT\}\//,
+  'the slash command must run the bundled CLI from CLAUDE_PLUGIN_ROOT');
+assert.equal(command.includes('npx '), false,
+  'commands/odd-one-out.md must not invoke npx');
+assert.match(command, /bin\/odd-one-out\.mjs/,
+  'the slash command must use the package.json bin entry');
 assert.match(command, /exit code/i, 'the slash command must tell Claude to inspect the exit code');
+
+const commandFront = command.match(/^---\n([\s\S]*?)\n---/);
+assert.ok(commandFront, 'commands/odd-one-out.md must start with YAML front matter');
+assert.match(commandFront[1], /^description: .+$/m,
+  'command description must be a single YAML string');
+assert.doesNotMatch(commandFront[1], /^description:\s*\[/m,
+  'command description must not be a YAML list');
+
+const skillPath = path.join(ROOT, 'skills', 'odd-one-out', 'SKILL.md');
+assert.ok(fs.existsSync(skillPath), 'skills/odd-one-out/SKILL.md must exist');
+const skill = fs.readFileSync(skillPath, 'utf8');
+assert.match(skill, /node "\$\{CLAUDE_PLUGIN_ROOT\}\//,
+  'the skill must run the bundled CLI from CLAUDE_PLUGIN_ROOT');
+assert.equal(skill.includes('npx '), false, 'the skill must not invoke npx');
+const skillFront = skill.match(/^---\n([\s\S]*?)\n---/);
+assert.ok(skillFront, 'SKILL.md must start with YAML front matter');
+assert.match(skillFront[1], /^description: .+$/m,
+  'skill description must be a single YAML string');
 
 const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
 assert.match(readme, /\/plugin install wojnarowicz-dev\/odd-one-out/,
@@ -72,6 +95,49 @@ const contributing = fs.readFileSync(path.join(ROOT, 'CONTRIBUTING.md'), 'utf8')
 assert.match(contributing, /npm ci && npm test/,
   'CONTRIBUTING.md must give the one-line command that reproduces CI');
 
+assert.ok(fs.existsSync(path.join(ROOT, 'LICENSE')), 'LICENSE must exist in the repository root');
+
+const gitattributesPath = path.join(ROOT, '.gitattributes');
+if (fs.existsSync(gitattributesPath)) {
+  const gitattributes = fs.readFileSync(gitattributesPath, 'utf8');
+  assert.doesNotMatch(gitattributes, /export-ignore|export-subst|(^|\s)filter(=|\s|$)/m,
+    '.gitattributes must not use export-ignore, export-subst, or filter');
+}
+
+function proseOutsideCode(markdown) {
+  const lines = markdown.split(/\r?\n/);
+  const prose = [];
+  let inCode = false;
+  for (const line of lines) {
+    if (/^\s*```/.test(line)) { inCode = !inCode; continue; }
+    if (!inCode) prose.push(line);
+  }
+  return prose.join('\n');
+}
+
+const readmeProse = proseOutsideCode(readme);
+const readmeWords = readmeProse.split(/\s+/).filter((word) => /[A-Za-z0-9]/.test(word));
+assert.ok(readmeWords.length >= 40, 'README.md must have at least 40 words outside code blocks');
+
+function fencedBlocks(markdown) {
+  const lines = markdown.split(/\r?\n/);
+  const blocks = [];
+  let buf = null;
+  for (const line of lines) {
+    if (/^\s*```/.test(line)) {
+      if (buf) { blocks.push(buf.join('\n')); buf = null; }
+      else buf = [];
+      continue;
+    }
+    if (buf) buf.push(line);
+  }
+  return blocks;
+}
+
+const exampleBlocks = fencedBlocks(readme)
+  .filter((block) => /npx odd-one-out|node bin\/odd-one-out\.mjs/.test(block));
+assert.ok(exampleBlocks.length >= 3, 'README.md must include at least 3 working CLI examples');
+
 console.log('  PASS  plugin.json is valid, version matches package.json, required fields are set');
-console.log('  PASS  commands/odd-one-out.md exists and is non-empty');
+console.log('  PASS  commands/odd-one-out.md runs the bundled CLI and does not invoke npx');
 console.log('  PASS  README.md and CONTRIBUTING.md document install and local CI');
