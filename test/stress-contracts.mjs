@@ -117,6 +117,20 @@ try {
     console.log('  PASS  Windows paths normalise, match case-insensitively, and quote spaces');
   }
 
+  // ---- relative and absolute spellings match the same excludes ----
+  {
+    const root = path.join(TMP, 'build', 'spell-root');
+    fs.mkdirSync(root, { recursive: true });
+    const cfg = loadConfig([], root);
+    const absFile = path.join(root, 'App.java');
+    const relFile = path.relative(process.cwd(), absFile);
+    assert.equal(cfg.isExcluded(absFile), false);
+    assert.equal(cfg.isExcluded(relFile), false);
+    assert.equal(cfg.isExcluded(path.join(root, 'build', 'Hidden.java')), true);
+    assert.equal(cfg.isExcluded(path.relative(process.cwd(), path.join(root, 'build', 'Hidden.java'))), true);
+    console.log('  PASS  exclusion matching is identical for absolute and relative paths');
+  }
+
   // ---- P0: deep a+a chain (20,000 operands) ----
   {
     const d = dir('plus-chain');
@@ -403,6 +417,20 @@ try {
     assert.notEqual(r.status, 2, 'Latest/Contests/Submit must still be scanned\n' + r.out);
     assert.doesNotMatch(r.out, /No \.java files found/);
     console.log('  PASS  java scans Latest.java, Contests.java, and Submit.java');
+  }
+
+  // ---- relative scan root under build/ still reads sources ----
+  {
+    const root = path.join(TMP, 'build', 'java-rel');
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(path.join(root, 'App.java'), 'class App {}\n');
+    const relRoot = path.relative(process.cwd(), root);
+    const abs = run(['java', root, '--lang', 'en']);
+    const rel = run(['java', relRoot, '--lang', 'en']);
+    assert.notEqual(abs.status, 2, abs.out);
+    assert.notEqual(rel.status, 2, 'relative path under build/ must still scan sources\n' + rel.out);
+    assert.doesNotMatch(rel.out, /No \.java files found/);
+    console.log('  PASS  java relative and absolute roots under build/ both scan sources');
   }
 
   // ---- scan root under an ancestor named test ----

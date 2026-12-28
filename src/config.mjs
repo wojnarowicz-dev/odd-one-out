@@ -101,11 +101,11 @@ function toRegExp(pattern, flags = '') {
  */
 function pathForMatch(p, root) {
   const raw = String(p);
-  if (path.isAbsolute(raw)) {
-    const rel = path.relative(path.resolve(root), raw);
-    if (rel && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel)) {
-      return normalizeRel(rel);
-    }
+  const absRoot = path.resolve(root);
+  const absP = path.isAbsolute(raw) ? raw : path.resolve(raw);
+  const rel = path.relative(absRoot, absP);
+  if (rel && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel)) {
+    return normalizeRel(rel);
   }
   return normalizeRel(raw);
 }
