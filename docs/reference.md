@@ -14,7 +14,7 @@ Pure WASM, no native build. Node 18 or newer. Java, JavaScript, TypeScript, Mave
 # odd-one-out / js: a name called like a function, defined nowhere
 root=.
 pages with inline scripts=1  inline blocks=1  script files=1
-rule=orphan  exclusions=12 (defaults)
+rule=orphan  exclusions=18 (defaults)
 ORPHANS=1
 
 ## [1] persistDraft  —  index.html:21
@@ -63,7 +63,7 @@ jobs:
 |---|---|
 | 0 | ran, and nothing new is actionable |
 | 1 | NEW deviations (with `--fail-on-state`: any at all) |
-| 2 | nothing was actionable and something could not be read, or the command line was wrong |
+| 2 | nothing was actionable and something could not be read, the command line was wrong, a parser package is missing, or an internal error occurred |
 
 Related MIT tools: [looks-clean](https://github.com/wojnarowicz-dev/looks-clean), [said-vs-done](https://github.com/wojnarowicz-dev/said-vs-done), [supadrift](https://github.com/wojnarowicz-dev/supadrift). History: [CHANGELOG.md](../CHANGELOG.md).
 
@@ -149,6 +149,8 @@ without any of them.
 odd-one-out java  <java-source-dir>     # call pairs on the same receiver
 odd-one-out deps  <java-source-dir>     # shared layer vs direct use (Java + JS/TS)
 odd-one-out sql   <migrations-dir>      # revoke without grant execute
+# If <migrations-dir> holds no *.sql files, sql looks for one **/supabase/migrations
+# or **/migrations folder (depth 5). Two independent folders are never merged.
 odd-one-out js    <web-project-dir>     # a name the page does not know
 odd-one-out pom   --pom <pom.xml> --tree <deptree.txt>
 ```
@@ -1024,7 +1026,8 @@ the site from the population and weakens the rule that caught it.
 The default exclusion list (`build`, `target`, `out`, `dist`, `node_modules`,
 `.git`, `.idea`, `generated`, `coverage`, `*Test.java`, `*Tests.java`,
 `*IT.java`) works with no configuration; `"excludeDefaults": false` replaces it
-instead of adding to it. Identifiers for `mute` come from the snapshot file
+instead of adding to it. `js` also skips `test/`, `tests/`, `__tests__/`,
+`fixtures/`, `*.test.*`, and `*.spec.*` unless `--include-tests` is given. Identifiers for `mute` come from the snapshot file
 (`--json`). Every finding has two: `id` (one rule) and `unitId` (the whole site).
 **Mute by `unitId`** — one site often violates several rules at once, and muting
 by `id` then needs several entries for one decision.

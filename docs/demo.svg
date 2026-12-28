@@ -11,7 +11,7 @@
   <text x="32" y="100" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" xml:space="preserve"><tspan fill="#8b949e"># odd-one-out / js: a name called like a function, defined nowhere</tspan></text>
   <text x="32" y="119" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" xml:space="preserve"><tspan fill="#8b949e">root=.</tspan></text>
   <text x="32" y="138" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" xml:space="preserve"><tspan fill="#8b949e">pages with inline scripts=1  inline blocks=1  script files=1</tspan></text>
-  <text x="32" y="158" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" xml:space="preserve"><tspan fill="#8b949e">rule=orphan  exclusions=12 (defaults)</tspan></text>
+  <text x="32" y="158" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" xml:space="preserve"><tspan fill="#8b949e">rule=orphan  exclusions=18 (defaults)</tspan></text>
   <text x="32" y="178" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" xml:space="preserve"><tspan fill="#f59e0b">ORPHANS=1</tspan></text>
   <text x="32" y="202" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" xml:space="preserve"><tspan fill="#58a6ff">## [1] persistDraft  —  index.html:21</tspan></text>
   <text x="32" y="226" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" xml:space="preserve"><tspan fill="#e6edf3">   WHAT IS INCONSISTENT</tspan></text>

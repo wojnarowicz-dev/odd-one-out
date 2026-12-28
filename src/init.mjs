@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { t } from './lang.mjs';
-import { loadConfig, CONFIG_NAME } from './config.mjs';
+import { loadConfig, CONFIG_NAME, JS_TEST_EXCLUDE } from './config.mjs';
 import { errorCode, errorMessage } from './errors.mjs';
 
 /**
@@ -158,7 +158,7 @@ export function inspectProject(root) {
     // The Action runs each detector with a relative path from the project
     // root, so config lookup and excludes must use that same view. cwd is the
     // project during this inspect, matching CI's fallback to the checkout.
-    const jsCfg = loadConfig([], '.');
+    const jsCfg = loadConfig([], '.', { extraDefaults: JS_TEST_EXCLUDE });
     const depsRootCfg = loadConfig([], '.');
     const javaSrc = 'src/main/java';
     const javaSrcCfg = fs.existsSync(javaSrc) ? loadConfig([], javaSrc) : null;

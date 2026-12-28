@@ -20,6 +20,7 @@ import path from 'node:path';
 import { t } from './lang.mjs';
 import { valueOf } from './args.mjs';
 import { errorMessage, isRecord } from './errors.mjs';
+import { normalizeMatch } from './paths.mjs';
 
 /**
  * @typedef {import('./types.mjs').LoadedConfig} LoadedConfig
@@ -37,6 +38,15 @@ export const DEFAULT_EXCLUDE = [
   '**/node_modules/**', '**/.git/**', '**/.idea/**',
   '**/generated/**', '**/coverage/**',
   '**/*Test.java', '**/*Tests.java', '**/*IT.java',
+];
+
+// JS mode skips test and fixture trees by default, matching looks-clean.
+// Broken formatter fixtures and `*.test.js` files are not the project's
+// convention, and scanning them produced false alarms. `--include-tests`
+// turns this list off without dropping the shared defaults above.
+export const JS_TEST_EXCLUDE = [
+  '**/test/**', '**/tests/**', '**/__tests__/**', '**/fixtures/**',
+  '**/*.test.*', '**/*.spec.*',
 ];
 
 export const CONFIG_NAME = '.odd-one-out.json';
@@ -68,7 +78,7 @@ function toRegExp(pattern) {
       out += c;
     }
   }
-  return new RegExp('^' + out + '$');
+  return new RegExp('^' + out + '$', 'i');
 }
 
 /**
@@ -103,9 +113,10 @@ function readConfigFile(value) {
 /**
  * @param {string[]} [argv]
  * @param {string} [root]
+ * @param {{ extraDefaults?: string[] }} [opts]
  * @returns {LoadedConfig}
  */
-export function loadConfig(argv = [], root = process.cwd()) {
+export function loadConfig(argv = [], root = process.cwd(), opts = {}) {
   const explicit = valueOf(argv, 'config');
 
   /** @type {string | null} */
@@ -135,8 +146,10 @@ export function loadConfig(argv = [], root = process.cwd()) {
   }
 
   const useDefaults = raw.excludeDefaults !== false;
-  const exclude = [...(useDefaults ? DEFAULT_EXCLUDE : []), ...(raw.exclude || [])];
-  const regexes = exclude.map(toRegExp);
+  const includeTests = argv.includes('--include-tests');
+  const extraDefaults = (!includeTests && opts.extraDefaults) ? opts.extraDefaults : [];
+  const exclude = [...(useDefaults ? [...DEFAULT_EXCLUDE, ...extraDefaults] : []), ...(raw.exclude || [])];
+  const regexes = exclude.map(p => toRegExp(normalizeMatch(p)));
 
   // mute: a list of finding ids, or objects {id, reason}
   /** @type {Map<string, string>} */
@@ -147,7 +160,7 @@ export function loadConfig(argv = [], root = process.cwd()) {
   }
 
   /** @param {unknown} p */
-  const norm = p => String(p).replace(/\\/g, '/');
+  const norm = p => normalizeMatch(p);
   /** @type {Map<string, string[] | null>} */
   const fileLinesCache = new Map();   // pathArg -> file lines (or null when unreadable)
 
@@ -155,6 +168,7 @@ export function loadConfig(argv = [], root = process.cwd()) {
     file,
     exclude,
     mute,
+    excludeDefaults: useDefaults,
     /** whether to skip this path while READING */
     /** @param {string} p */
     isExcluded(p) {

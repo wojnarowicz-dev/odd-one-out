@@ -1,40 +1,18 @@
 #!/usr/bin/env node
-// odd-one-out — write the Action step summary and optional PR annotations.
-import fs from 'node:fs';
-import { valueOf } from '../src/args.mjs';
-import { errorMessage, isRecord } from '../src/errors.mjs';
-import {
-  formatGithubAnnotations,
-  formatHumanSummary,
-  formatStepSummaryMarkdown,
-} from '../src/github.mjs';
+// Thin entry: only node:* imports at top level.
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const argv = process.argv.slice(2);
-const sarifPath = valueOf(argv, 'sarif');
-const annotations = String(valueOf(argv, 'annotations', 'true') ?? 'true').toLowerCase() !== 'false';
-const human = String(valueOf(argv, 'human', 'true') ?? 'true').toLowerCase() !== 'false';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-if (!sarifPath) {
-  process.stderr.write('action-report needs --sarif <file>\n');
-  process.exit(2);
-}
-
-/** @type {unknown} */
-let doc;
 try {
-  /** @type {unknown} */
-  const parsed = JSON.parse(fs.readFileSync(sarifPath, 'utf8'));
-  if (!isRecord(parsed)) throw new Error('SARIF document is not an object');
-  doc = parsed;
+  await import(pathToFileURL(path.join(HERE, '..', 'src', 'action-report.mjs')).href);
 } catch (err) {
-  process.stderr.write('Failed to read SARIF file "' + sarifPath + '": ' + errorMessage(err) + '\n');
-  process.exit(2);
-}
-
-if (human) process.stdout.write(formatHumanSummary(doc));
-if (annotations) process.stdout.write(formatGithubAnnotations(doc));
-
-const summaryFile = process.env.GITHUB_STEP_SUMMARY;
-if (summaryFile) {
-  fs.appendFileSync(summaryFile, formatStepSummaryMarkdown(doc), 'utf8');
+  const msg = err instanceof Error ? err.message : String(err);
+  const first = msg.split(/\r?\n/)[0] || 'unknown error';
+  process.stderr.write('odd-one-out: internal error: ' + first.replace(/[^\x20-\x7E]/g, '?') + '\n');
+  if (process.env.DEBUG === '1' || process.argv.includes('--debug')) {
+    process.stderr.write((err instanceof Error && err.stack ? err.stack : String(err)) + '\n');
+  }
+  process.exitCode = 2;
 }

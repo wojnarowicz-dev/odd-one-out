@@ -168,11 +168,11 @@ for (const w of words(pkg.description))
     problems.push({ kind: 'Polish in the description', key: 'package.json', word: w });
 
 // The detectors in bin/ are the ground truth for what is claimed above.
-const binSrc = fs.readFileSync(path.join(ROOT, 'bin', 'odd-one-out.mjs'), 'utf8');
+const binSrc = fs.readFileSync(path.join(ROOT, 'src', 'cli.mjs'), 'utf8');
 const real = [...binSrc.matchAll(/^ {2}(\w+): \{\n(?:.*\n)*?\s*module: (null|'[^']+')/gm)]
   .filter(m => m[2] !== 'null').map(m => m[1]).sort();
 if (real.length < 5)
-  problems.push({ kind: 'cannot read the detectors out of bin/', key: 'bin/odd-one-out.mjs', word: real.join(' ') });
+  problems.push({ kind: 'cannot read the detectors out of src/cli.mjs', key: 'src/cli.mjs', word: real.join(' ') });
 for (const d of real)
   if (!CLAIMED_DETECTORS.includes(d))
     problems.push({ kind: 'detector claimed by no row of SCOPE', key: 'src/scope.mjs', word: d });
