@@ -5,6 +5,10 @@ All notable changes to this project are recorded here. The format follows
 
 ## Unreleased
 
+* Claude Code can install the repository as a plugin with `/plugin install wojnarowicz-dev/odd-one-out`.
+* The plugin command and skill run the bundled CLI with `node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs"`.
+* The plugin command runs `deps` on Java, JavaScript, and TypeScript, and after alignment re-scans with `--fail-on-state`.
+* The skill keeps the bundled plugin CLI and, when `CLAUDE_PLUGIN_ROOT` is unset, falls back to `odd-one-out` or `node bin/odd-one-out.mjs`.
 * The README and reference document `upload-sarif: true` with `security-events: write`.
 * The Action step summary escapes HTML, backticks, backslashes, and pipes, and lists at most 50 findings.
 * SARIF upload runs only when that step wrote a fresh SARIF file (`sarif-ready`).

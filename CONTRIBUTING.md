@@ -21,6 +21,10 @@ npm test
 Node 18 or newer. CI runs the same command on Node 18, 20 and 22, on Ubuntu and
 Windows.
 
+## Verifying your change
+
+Reproduce CI locally: `npm ci && npm test`
+
 `npm test` compares the output with `test/golden/`. When a change is meant to move it, run `npm run golden:update`, read the diff, and say in the pull request why each line moved.
 
 1. Write the test first and run it on the old code. It has to fail there.

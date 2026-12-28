@@ -104,7 +104,8 @@ const knownFlags = new Set([...helpText.matchAll(/--([a-z][a-z-]*)/g)].map(m => 
 // switches documented in prose rather than in the options line
 for (const f of ['json', 'all', 'lang', 'config', 'update', 'accessors', 'wrapper',
   'types', 'aliases', 'stability', 'age', 'subsets', 'filter', 'only', 'scope',
-  'minsup', 'minconf', 'maxviol', 'minvia', 'maxodd', 'minconv', 'top', 'pom', 'tree', 'format', 'sarif', 'mcp'])
+  'minsup', 'minconf', 'maxviol', 'minvia', 'maxodd', 'minconv', 'top', 'pom', 'tree', 'format', 'sarif', 'mcp',
+  'version', 'quiet'])
   knownFlags.add(f);
 
 const TOOL = /^(?:npx\s+odd-one-out|node\s+bin\/odd-one-out\.mjs|odd-one-out)\b/;

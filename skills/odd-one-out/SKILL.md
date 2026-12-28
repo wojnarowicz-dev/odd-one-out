@@ -19,15 +19,26 @@ skip single-function bug hunts.
 
 ## CLI
 
+When this skill is loaded as a Claude Code plugin, run the bundled CLI:
+
 ```bash
-npx odd-one-out js    <web-project-dir>
-npx odd-one-out java  <java-source-dir>
-npx odd-one-out deps  <java-source-dir>
-npx odd-one-out sql   <migrations-dir>
-npx odd-one-out pom   --pom <pom.xml> --tree <deptree.txt>
-npx odd-one-out rank  .odd-one-out/java.json .odd-one-out/sql.json
-npx odd-one-out --mcp
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" js    <web-project-dir>
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" java  <java-source-dir>
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" deps  <java-js-ts-source-dir>
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" sql   <migrations-dir>
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" pom   --pom <pom.xml> --tree <deptree.txt>
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" rank  .odd-one-out/java.json .odd-one-out/sql.json
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" --mcp
 ```
+
+When this skill is copied into Cursor, Codex, or Gemini CLI, `CLAUDE_PLUGIN_ROOT` is unset. Then run the same arguments with the installed binary, or from a clone of this repository:
+
+```bash
+odd-one-out js    <web-project-dir>
+node bin/odd-one-out.mjs js    <web-project-dir>
+```
+
+Use `odd-one-out` after a global install. Use `node bin/odd-one-out.mjs` inside the clone. From another project, clone this repository and point `node` at that clone's `bin/odd-one-out.mjs`.
 
 `--lang en` is the default. English `js` output prints `rule=orphan`.
 
@@ -41,8 +52,10 @@ or bad usage.
 
 ```bash
 mvn -o -B dependency:tree > deptree.txt
-npx odd-one-out pom --pom pom.xml --tree deptree.txt
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" pom --pom pom.xml --tree deptree.txt
 ```
+
+If `CLAUDE_PLUGIN_ROOT` is unset, run `odd-one-out pom --pom pom.xml --tree deptree.txt` or `node bin/odd-one-out.mjs pom --pom pom.xml --tree deptree.txt`.
 
 The tree must match the same `pom.xml` revision and profile set. `mvn -P X`
 disables `activeByDefault` profiles; a mismatched profile list produces false
@@ -51,18 +64,35 @@ findings. If Maven cannot run, skip `pom`.
 ## SARIF
 
 ```bash
-npx odd-one-out js . --format sarif
-npx odd-one-out js . --sarif odd-one-out.sarif
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" js . --format sarif
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" js . --sarif odd-one-out.sarif
 ```
 
+If `CLAUDE_PLUGIN_ROOT` is unset, use `odd-one-out` or `node bin/odd-one-out.mjs` with the same arguments.
+
 ## MCP
+
+Claude Code plugin:
 
 ```json
 {
   "mcpServers": {
     "odd-one-out": {
-      "command": "npx",
-      "args": ["-y", "odd-one-out", "--mcp"]
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs", "--mcp"]
+    }
+  }
+}
+```
+
+When `CLAUDE_PLUGIN_ROOT` is unset, start the installed binary:
+
+```json
+{
+  "mcpServers": {
+    "odd-one-out": {
+      "command": "odd-one-out",
+      "args": ["--mcp"]
     }
   }
 }
@@ -76,7 +106,7 @@ Tool: `odd_one_out_scan` with `detector` (`js`, `java`, `sql`, or `deps`) and
 1. Run the matching detector with `--lang en`.
 2. For `js`, confirm the header contains `rule=orphan`.
 3. Confirm exit `0`, `1`, or `2` as above.
-4. Re-run with the same `--json` path; a clean tree should exit `0` with no NEW findings.
+4. After any requested alignment, re-run with `--fail-on-state` and confirm exit `0`. A second `--json` run can exit `0` while unchanged leftovers remain.
 5. For SARIF, confirm `"version": "2.1.0"` and `runs[0].results`.
 6. For MCP, `initialize` then `tools/list` must expose `odd_one_out_scan`.
 7. Before calling a finding a bug, check whether the missing call lives one level up (caller, try-with-resources, another lifecycle hook).

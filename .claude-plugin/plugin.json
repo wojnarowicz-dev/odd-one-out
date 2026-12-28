@@ -3,9 +3,10 @@
   "version": "0.5.0",
   "description": "Finds places that deviate from the convention of the project itself: N times this way, once differently. Java, JavaScript, TypeScript, Maven pom.xml, SQL migrations on Supabase.",
   "author": {
-    "name": "wojnarowicz-dev"
+    "name": "Aleksander Wojnarowicz"
   },
-  "skills": "./skills/odd-one-out",
+  "license": "MIT",
+  "repository": "https://github.com/wojnarowicz-dev/odd-one-out",
   "keywords": [
     "static-analysis",
     "code-review",
@@ -15,5 +16,6 @@
     "typescript",
     "sql",
     "maven"
-  ]
+  ],
+  "skills": "./skills/odd-one-out"
 }
