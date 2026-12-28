@@ -6,6 +6,7 @@ All notable changes to this project are recorded here. The format follows
 ## Unreleased
 
 * Marketplace metadata uses the Feather `layers` icon, a pre-commit hook definition, and a README first screen with the zero-config command, a caught finding, and `uses: wojnarowicz-dev/odd-one-out@v0`.
+* `odd-one-out init` writes the same `@v0` Action ref as the README. The pre-commit hook runs only when a commit touches `.html`, `.js`, or `.ts` inputs.
 * Optional `odd-one-out init` inspects a project and writes a least-privilege GitHub Actions workflow. `--dry-run` prints the workflow without writing. Claude Code `/odd-one-out-init` shows the preview and writes the file only after confirmation.
 * Claude Code can install the repository as a plugin with `/plugin install wojnarowicz-dev/odd-one-out`.
 * The plugin command and skill run the bundled CLI with `node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs"`.

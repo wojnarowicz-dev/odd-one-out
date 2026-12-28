@@ -60,7 +60,7 @@ function assertPinnedWorkflow(yaml, label) {
     label + ': generated YAML must pin actions/checkout to ' + CHECKOUT_SHA);
   assert.ok(yaml.includes(SETUP_NODE_SHA),
     label + ': generated YAML must pin actions/setup-node to ' + SETUP_NODE_SHA);
-  assert.ok(yaml.includes('wojnarowicz-dev/odd-one-out@master'),
+  assert.ok(yaml.includes('wojnarowicz-dev/odd-one-out@v0'),
     label + ': generated YAML must run the pinned-checkout Action, not an unpinned package download');
   assert.equal(yaml.includes('npx '), false,
     label + ': generated YAML must not invoke npx');
