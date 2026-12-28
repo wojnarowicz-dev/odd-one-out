@@ -1315,7 +1315,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: wojnarowicz-dev/odd-one-out@master
+      - uses: wojnarowicz-dev/odd-one-out@v0
         with:
           detector: js
           path: src

@@ -18,26 +18,9 @@
 
 Finds convention deviations in Java, JavaScript, TypeScript, Maven `pom.xml`, and SQL migrations by comparing each site with the rest of the same repository.
 
-## Requirements
-
-- Node.js 18 or newer
-- macOS, Linux, or Windows
-- npm installs the WebAssembly parsers with the package. No native build.
-
-## Quick Start
-
 ```bash
-npx odd-one-out js .                      # scan JavaScript and TypeScript in this directory
-npx odd-one-out js . --format sarif       # print SARIF 2.1.0 on stdout
-npx odd-one-out js . --quiet              # CI: keep exit codes, hide the text report
-npx odd-one-out --version                 # print the installed version
+npx odd-one-out js .
 ```
-
-Use with Claude Code (v2.1.337+): `/plugin install wojnarowicz-dev/odd-one-out`
-
-After install: `npx odd-one-out --version`, then `npx odd-one-out js .`
-
-This page describes 0.5.0. npm still serves 0.4.0; until 0.5.0 is published, install the current code in your project with `npm install -D github:wojnarowicz-dev/odd-one-out` and the command above will use it.
 
 A leftover `persistDraft` call on a notes page exits `1`:
 
@@ -67,6 +50,33 @@ summary: actionable=1  explained=0  notApplicable=0  unreachable=0
 
 `persistDraft` is called once and defined nowhere on that page. The other three names are recognised.
 
+```yaml
+steps:
+  - uses: actions/checkout@v6
+  - uses: wojnarowicz-dev/odd-one-out@v0
+```
+
+## Requirements
+
+- Node.js 18 or newer
+- macOS, Linux, or Windows
+- npm installs the WebAssembly parsers with the package. No native build.
+
+## Quick Start
+
+```bash
+npx odd-one-out js .                      # scan JavaScript and TypeScript in this directory
+npx odd-one-out js . --format sarif       # print SARIF 2.1.0 on stdout
+npx odd-one-out js . --quiet              # CI: keep exit codes, hide the text report
+npx odd-one-out --version                 # print the installed version
+```
+
+Use with Claude Code (v2.1.337+): `/plugin install wojnarowicz-dev/odd-one-out`
+
+After install: `npx odd-one-out --version`, then `npx odd-one-out js .`
+
+This page describes 0.5.0. npm still serves 0.4.0; until 0.5.0 is published, install the current code in your project with `npm install -D github:wojnarowicz-dev/odd-one-out` and the command above will use it.
+
 Five detectors: `js` finds a name called like a function that the page does not know, `java` compares call pairs on the same receiver, `deps` finds a shared layer that a few sites bypass, `sql` finds a `revoke` without `grant execute` in the same migration, and `pom` finds a dead `dependencyManagement` entry. Counted from the CLI help on Node.js; reproduce with `npx odd-one-out --help`.
 
 Java uses the same idea on call pairs:
@@ -92,7 +102,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: wojnarowicz-dev/odd-one-out@master
+      - uses: wojnarowicz-dev/odd-one-out@v0
 ```
 
 Optional: `odd-one-out init` writes `.github/workflows/odd-one-out.yml` after inspecting the project. `--dry-run` prints the workflow and writes nothing. In Claude Code, `/odd-one-out-init` shows that preview and writes the file only after you confirm.
@@ -118,7 +128,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: wojnarowicz-dev/odd-one-out@master
+      - uses: wojnarowicz-dev/odd-one-out@v0
         with:
           upload-sarif: true
 ```

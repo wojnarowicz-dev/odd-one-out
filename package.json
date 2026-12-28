@@ -65,7 +65,17 @@
     "mcp": "node test/mcp.mjs"
   },
   "keywords": [
+    "cli",
     "static-analysis",
+    "code-quality",
+    "github-action",
+    "claude-code",
+    "developer-tools",
+    "mit",
+    "design-system",
+    "css",
+    "ui-audit",
+    "frontend",
     "anomaly-detection",
     "pr-miner",
     "convention",

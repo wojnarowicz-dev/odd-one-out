@@ -201,7 +201,7 @@ function pickSqlDir(sqlDirs) {
 function scanSteps(layout) {
   const steps = [];
   const add = (detector, scanPath) => {
-    steps.push('      - uses: wojnarowicz-dev/odd-one-out@master');
+    steps.push('      - uses: wojnarowicz-dev/odd-one-out@v0');
     steps.push('        with:');
     steps.push('          detector: ' + detector);
     steps.push('          path: ' + scanPath);

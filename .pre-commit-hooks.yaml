@@ -1,0 +1,7 @@
+- id: odd-one-out
+  name: odd-one-out
+  description: Find the one place that breaks a convention the rest of the repository already keeps
+  entry: odd-one-out js .
+  language: node
+  pass_filenames: false
+  files: (?i)\.(html?|js|mjs|cjs|ts|mts)$
