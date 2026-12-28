@@ -351,6 +351,51 @@ try {
       'excludeDefaults: false must let init see sources under node_modules');
     console.log('  PASS  excludeDefaults false reads sources under node_modules');
   }
+
+  {
+    const dir = path.join(TMP, 'src-star-exclude');
+    fs.mkdirSync(path.join(dir, 'src', 'main', 'java'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.odd-one-out.json'),
+      JSON.stringify({ exclude: ['src/*'] }) + '\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'src', 'main', 'java', 'App.java'),
+      'class App {}\n', 'utf8');
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.stdout, /detector: java/,
+      'java starting at src/main/java must still see sources when src/* is excluded');
+    assert.match(r.stdout, /path: src\/main\/java/);
+    console.log('  PASS  src/* exclude does not hide a src/main/java scan');
+  }
+
+  {
+    const dir = path.join(TMP, 'db-star-exclude');
+    fs.mkdirSync(path.join(dir, 'db', 'migrations'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.odd-one-out.json'),
+      JSON.stringify({ exclude: ['db/*'] }) + '\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'db', 'migrations', '001.sql'),
+      'select 1;\n', 'utf8');
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.stdout, /detector: sql/,
+      'sql reads top-level files in db/migrations even when db/* is excluded');
+    assert.match(r.stdout, /path: db\/migrations/);
+    console.log('  PASS  db/* exclude does not hide nested SQL files');
+  }
+
+  {
+    const dir = path.join(TMP, 'nested-sql-config');
+    fs.mkdirSync(path.join(dir, 'generated', 'migrations'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'generated', 'migrations', '.odd-one-out.json'),
+      JSON.stringify({ excludeDefaults: false }) + '\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'generated', 'migrations', '001.sql'),
+      'select 1;\n', 'utf8');
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.stdout, /detector: sql/,
+      'a scan-directory config under a default-excluded tree must still enable sql');
+    assert.match(r.stdout, /path: generated\/migrations/);
+    console.log('  PASS  nested SQL config under generated is honoured');
+  }
 } finally {
   fs.rmSync(TMP, { recursive: true, force: true });
 }

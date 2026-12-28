@@ -110,17 +110,25 @@ export function inspectProject(root) {
     const javaRootCfg = loadConfig([], '.');
     const depsJavaSrcCfg = javaSrcCfg ? loadConfig([], javaSrc) : null;
 
+    const sqlRootCfg = loadConfig([], '.');
     const shouldSkipDir = (rel) => {
       try {
         if (fs.existsSync(path.join(rel, CONFIG_NAME))) return false;
       } catch { /* unreadable directories are skipped by walk */ }
-      const probe = rel + '/x';
-      const cfgs = [jsCfg, depsRootCfg, javaRootCfg];
-      if (javaSrcCfg && (rel === javaSrc || rel.startsWith(javaSrc + '/'))) {
-        cfgs.push(javaSrcCfg);
-        if (depsJavaSrcCfg) cfgs.push(depsJavaSrcCfg);
+
+      // Java and deps may start at src/main/java, so every ancestor of that
+      // scan root has to stay reachable even when a root exclude matches it.
+      if (javaSrcCfg && (rel === javaSrc || javaSrc.startsWith(rel + '/'))) return false;
+      if (javaSrcCfg && rel.startsWith(javaSrc + '/')) {
+        return javaSrcCfg.isExcluded(rel) && (!depsJavaSrcCfg || depsJavaSrcCfg.isExcluded(rel));
       }
-      return cfgs.every(cfg => cfg.isExcluded(probe));
+
+      // Recursive detectors skip a directory when its own path is excluded.
+      // SQL does not recurse: a pattern such as `db/*` can hide `db/migrations`
+      // from js/java and still leave `db/migrations/001.sql` readable.
+      const recursiveSkip = [jsCfg, depsRootCfg, javaRootCfg].every(cfg => cfg.isExcluded(rel));
+      const sqlSkip = sqlRootCfg.isExcluded(rel + '/x.sql') && sqlRootCfg.isExcluded(rel + '/x/y.sql');
+      return recursiveSkip && sqlSkip;
     };
 
     let js = false;
