@@ -396,6 +396,34 @@ try {
     assert.match(r.stdout, /path: generated\/migrations/);
     console.log('  PASS  nested SQL config under generated is honoured');
   }
+
+  {
+    const dir = path.join(TMP, 'sql-real-name');
+    fs.mkdirSync(path.join(dir, 'hidden'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.odd-one-out.json'),
+      JSON.stringify({ exclude: ['hidden', '**/x.sql'] }) + '\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'hidden', '001.sql'), 'select 1;\n', 'utf8');
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.stdout, /detector: sql/,
+      'sql discovery must use the real migration file name, not a placeholder');
+    assert.match(r.stdout, /path: hidden/);
+    console.log('  PASS  SQL discovery uses real file names under an excluded directory');
+  }
+
+  {
+    const dir = path.join(TMP, 'java-src-js');
+    fs.mkdirSync(path.join(dir, 'src', 'main', 'java', 'web'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'main', 'java', '.odd-one-out.json'),
+      JSON.stringify({ exclude: ['src/main/java/web'] }) + '\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'src', 'main', 'java', 'web', 'app.js'),
+      'function boot() {}\n', 'utf8');
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.stdout, /detector: js/,
+      'a root js scan must still see sources that only the java scan config excludes');
+    console.log('  PASS  java scan excludes do not hide a root js source');
+  }
 } finally {
   fs.rmSync(TMP, { recursive: true, force: true });
 }

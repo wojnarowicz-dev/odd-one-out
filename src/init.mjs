@@ -55,7 +55,15 @@ function withProjectCwd(root, fn) {
   }
 }
 
-function walk(visit, shouldSkipDir, dir = '.') {
+function hasLocalConfig(rel) {
+  try {
+    return fs.existsSync(path.join(rel, CONFIG_NAME));
+  } catch {
+    return false;
+  }
+}
+
+function walk(visit, modeOf, dir = '.', mode = 'full') {
   let entries;
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -66,15 +74,13 @@ function walk(visit, shouldSkipDir, dir = '.') {
     const rel = dir === '.' ? entry.name : path.join(dir, entry.name);
     if (entry.isSymbolicLink()) continue;
     if (entry.isDirectory()) {
-      // Detectors still list an excluded directory once, then skip every child.
-      // Init does the same skip without descending, unless that directory
-      // carries its own config that could turn the defaults back on.
-      if (shouldSkipDir(toPosix(rel))) continue;
-      walk(visit, shouldSkipDir, rel);
+      // A tree the recursive detectors skip can still hold readable `.sql`
+      // files, so SQL discovery keeps walking with the real file names.
+      walk(visit, modeOf, rel, modeOf(toPosix(rel), mode));
       continue;
     }
     if (!entry.isFile()) continue;
-    visit(toPosix(rel), entry.name);
+    visit(toPosix(rel), entry.name, mode);
   }
 }
 
@@ -110,25 +116,20 @@ export function inspectProject(root) {
     const javaRootCfg = loadConfig([], '.');
     const depsJavaSrcCfg = javaSrcCfg ? loadConfig([], javaSrc) : null;
 
-    const sqlRootCfg = loadConfig([], '.');
-    const shouldSkipDir = (rel) => {
-      try {
-        if (fs.existsSync(path.join(rel, CONFIG_NAME))) return false;
-      } catch { /* unreadable directories are skipped by walk */ }
-
+    const modeOf = (rel, parentMode) => {
+      if (hasLocalConfig(rel)) return 'full';
       // Java and deps may start at src/main/java, so every ancestor of that
       // scan root has to stay reachable even when a root exclude matches it.
-      if (javaSrcCfg && (rel === javaSrc || javaSrc.startsWith(rel + '/'))) return false;
-      if (javaSrcCfg && rel.startsWith(javaSrc + '/')) {
-        return javaSrcCfg.isExcluded(rel) && (!depsJavaSrcCfg || depsJavaSrcCfg.isExcluded(rel));
-      }
+      if (javaSrcCfg && (rel === javaSrc || javaSrc.startsWith(rel + '/'))) return 'full';
 
-      // Recursive detectors skip a directory when its own path is excluded.
-      // SQL does not recurse: a pattern such as `db/*` can hide `db/migrations`
-      // from js/java and still leave `db/migrations/001.sql` readable.
-      const recursiveSkip = [jsCfg, depsRootCfg, javaRootCfg].every(cfg => cfg.isExcluded(rel));
-      const sqlSkip = sqlRootCfg.isExcluded(rel + '/x.sql') && sqlRootCfg.isExcluded(rel + '/x/y.sql');
-      return recursiveSkip && sqlSkip;
+      const recursiveCfgs = [jsCfg, depsRootCfg, javaRootCfg];
+      if (javaSrcCfg && rel.startsWith(javaSrc + '/')) {
+        recursiveCfgs.push(javaSrcCfg);
+        if (depsJavaSrcCfg) recursiveCfgs.push(depsJavaSrcCfg);
+      }
+      const recursiveSkip = recursiveCfgs.every(cfg => cfg.isExcluded(rel));
+      if (!recursiveSkip && parentMode !== 'sql') return 'full';
+      return 'sql';
     };
 
     let js = false;
@@ -144,21 +145,23 @@ export function inspectProject(root) {
       return sqlCfgCache.get(dir);
     };
 
-    walk((rel, name) => {
-      if ((JS_HTML.test(name) || JS_SCRIPT.test(name)) && visibleTo(jsCfg, '.', rel)) js = true;
-      if (JS_SCRIPT.test(name) && visibleTo(depsRootCfg, '.', rel)) jsScripts = true;
-      if (name.endsWith('.java')) {
-        if (javaSrcCfg && visibleTo(javaSrcCfg, javaSrc, rel)) javaInSrc = true;
-        if (visibleTo(javaRootCfg, '.', rel)) javaAtRoot = true;
-        if (depsJavaSrcCfg && visibleTo(depsJavaSrcCfg, javaSrc, rel)) depsJavaInSrc = true;
-        if (visibleTo(depsRootCfg, '.', rel)) depsJavaAtRoot = true;
+    walk((rel, name, mode) => {
+      if (mode !== 'sql') {
+        if ((JS_HTML.test(name) || JS_SCRIPT.test(name)) && visibleTo(jsCfg, '.', rel)) js = true;
+        if (JS_SCRIPT.test(name) && visibleTo(depsRootCfg, '.', rel)) jsScripts = true;
+        if (name.endsWith('.java')) {
+          if (javaSrcCfg && visibleTo(javaSrcCfg, javaSrc, rel)) javaInSrc = true;
+          if (visibleTo(javaRootCfg, '.', rel)) javaAtRoot = true;
+          if (depsJavaSrcCfg && visibleTo(depsJavaSrcCfg, javaSrc, rel)) depsJavaInSrc = true;
+          if (visibleTo(depsRootCfg, '.', rel)) depsJavaAtRoot = true;
+        }
       }
       // SQL reads only the top-level files of the directory it is given.
       if (name.endsWith('.sql')) {
         const dir = relDir(rel);
         if (!sqlCfg(dir).isExcluded(rel)) sqlDirs.add(dir);
       }
-    }, shouldSkipDir);
+    }, modeOf);
 
     const java = javaInSrc || javaAtRoot;
     const javaDir = javaInSrc ? javaSrc : '.';
