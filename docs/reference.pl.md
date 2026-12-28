@@ -1021,7 +1021,7 @@ Domyślna lista wykluczeń (`build`, `target`, `out`, `dist`, `node_modules`,
 `.git`, `.idea`, `generated`, `coverage`, `*Test.java`, `*Tests.java`,
 `*IT.java`) działa bez konfiguracji; `"excludeDefaults": false` ją zastępuje
 zamiast dokładać. `js` pomija też `test/`, `tests/`, `__tests__/`,
-`fixtures/`, `*.test.*` i `*.spec.*`, chyba że podano `--include-tests`. Identyfikatory do `mute` bierze się z pliku zapisu (`--json`).
+`fixtures/`, `spec/`, `specs/`, `*.test.*` i `*.spec.*`, chyba że podano `--include-tests`. Identyfikatory do `mute` bierze się z pliku zapisu (`--json`).
 
 ## Ranking — co czytać pierwsze
 

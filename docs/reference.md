@@ -14,7 +14,7 @@ Pure WASM, no native build. Node 18 or newer. Java, JavaScript, TypeScript, Mave
 # odd-one-out / js: a name called like a function, defined nowhere
 root=.
 pages with inline scripts=1  inline blocks=1  script files=1
-rule=orphan  exclusions=18 (defaults)
+rule=orphan  exclusions=20 (defaults)
 ORPHANS=1
 
 ## [1] persistDraft  —  index.html:21
@@ -1027,7 +1027,7 @@ The default exclusion list (`build`, `target`, `out`, `dist`, `node_modules`,
 `.git`, `.idea`, `generated`, `coverage`, `*Test.java`, `*Tests.java`,
 `*IT.java`) works with no configuration; `"excludeDefaults": false` replaces it
 instead of adding to it. `js` also skips `test/`, `tests/`, `__tests__/`,
-`fixtures/`, `*.test.*`, and `*.spec.*` unless `--include-tests` is given. Identifiers for `mute` come from the snapshot file
+`fixtures/`, `spec/`, `specs/`, `*.test.*`, and `*.spec.*` unless `--include-tests` is given. Identifiers for `mute` come from the snapshot file
 (`--json`). Every finding has two: `id` (one rule) and `unitId` (the whole site).
 **Mute by `unitId`** — one site often violates several rules at once, and muting
 by `id` then needs several entries for one decision.

@@ -28,7 +28,7 @@ A leftover `persistDraft` call on a notes page exits `1`:
 # odd-one-out / js: a name called like a function, defined nowhere
 root=.
 pages with inline scripts=1  inline blocks=1  script files=0
-rule=orphan  exclusions=18 (defaults)
+rule=orphan  exclusions=20 (defaults)
 ORPHANS=1
 
 ## [1] persistDraft  —  index.html:21

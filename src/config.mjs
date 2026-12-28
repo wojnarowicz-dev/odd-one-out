@@ -46,6 +46,7 @@ export const DEFAULT_EXCLUDE = [
 // turns this list off without dropping the shared defaults above.
 export const JS_TEST_EXCLUDE = [
   '**/test/**', '**/tests/**', '**/__tests__/**', '**/fixtures/**',
+  '**/spec/**', '**/specs/**',
   '**/*.test.*', '**/*.spec.*',
 ];
 

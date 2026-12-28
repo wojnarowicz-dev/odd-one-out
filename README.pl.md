@@ -28,7 +28,7 @@ Pozostałe wywołanie `persistDraft` na stronie z notatkami kończy się kodem `
 # odd-one-out / js: nazwa wolana jak funkcja, nigdzie niezdefiniowana
 root=.
 stron ze skryptami inline=1  blokow inline=1  plikow skryptowych=1
-regula=sierota  wykluczen=18 (domyslne)
+regula=sierota  wykluczen=20 (domyslne)
 SIEROT=1
 
 ## [1] persistDraft  —  index.html:21

@@ -98,7 +98,9 @@ try {
     assert.equal(isJsTestPath('latest.js'), false);
     assert.equal(isJsTestPath('contest.mjs'), false);
     assert.equal(isJsTestPath('attest.ts'), false);
-    assert.equal(isJsTestPath('spec/app.js'), false);
+    assert.equal(isJsTestPath('spec/app.js'), true);
+    assert.equal(isJsTestPath('specs/helper.js'), true);
+    assert.equal(isJsTestPath('specs/a.html'), true);
     assert.equal(isJsTestPath('testdata/app.js'), false);
     assert.equal(normalizeMatch(winSql), 'examples/my app/supabase/migrations/001_init.sql');
     assert.equal(quotePath('examples/my app/supabase/migrations'), "'examples/my app/supabase/migrations'");
@@ -107,6 +109,8 @@ try {
     const cfg = loadConfig([], TMP, { extraDefaults: JS_TEST_EXCLUDE });
     assert.equal(cfg.isExcluded(winFile), true);
     assert.equal(cfg.isExcluded('C:\\Users\\Jan Kowalski\\repo\\src\\latest.js'), false);
+    assert.equal(cfg.isExcluded('specs/a.html'), true);
+    assert.equal(cfg.isExcluded('specs/helper.js'), true);
     const javaCfg = loadConfig([], TMP);
     assert.equal(javaCfg.isExcluded('Latest.java'), false);
     assert.equal(javaCfg.isExcluded('Contests.java'), false);
@@ -444,15 +448,32 @@ try {
     console.log('  PASS  a scan root under .../test/... still reads project sources');
   }
 
-  // ---- documented JS skips do not hide spec/ or testdata/ ----
+  // ---- specs/ files without .spec. in the name are skipped ----
   {
-    const d = dir('js-spec-dir');
-    fs.mkdirSync(path.join(d, 'spec'), { recursive: true });
-    fs.writeFileSync(path.join(d, 'spec', 'page.html'), ORPHAN_PAGE);
+    const d = dir('js-specs-dir');
+    fs.mkdirSync(path.join(d, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(d, 'specs'), { recursive: true });
+    fs.writeFileSync(path.join(d, 'src', 'page.html'), PAGE);
+    fs.writeFileSync(path.join(d, 'specs', 'a.html'), ORPHAN_PAGE);
+    fs.writeFileSync(path.join(d, 'specs', 'helper.js'), 'missingFromSpecsHelper();\n');
+    const skipped = run(['js', d, '--lang', 'en']);
+    assert.equal(skipped.status, 0, skipped.out);
+    assert.doesNotMatch(skipped.out, /persistDraft|missingFromSpecsHelper/);
+    const included = run(['js', d, '--lang', 'en', '--include-tests']);
+    assert.equal(included.status, 1, included.out);
+    assert.match(included.out, /persistDraft/);
+    console.log('  PASS  js skips specs/a.html and specs/helper.js by default');
+  }
+
+  // ---- documented JS skips do not hide testdata/ ----
+  {
+    const d = dir('js-testdata-dir');
+    fs.mkdirSync(path.join(d, 'testdata'), { recursive: true });
+    fs.writeFileSync(path.join(d, 'testdata', 'page.html'), ORPHAN_PAGE);
     const r = run(['js', d, '--lang', 'en']);
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /persistDraft/);
-    console.log('  PASS  production files under spec/ are still scanned');
+    console.log('  PASS  production files under testdata/ are still scanned');
   }
 
   // ---- --format text keeps missing-source text on stdout ----
