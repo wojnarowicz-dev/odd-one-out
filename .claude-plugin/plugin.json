@@ -1,7 +1,7 @@
 {
   "name": "odd-one-out",
   "version": "0.5.0",
-  "description": "Find UI spacing, color, and component inconsistencies across your frontend.",
+  "description": "Finds the one place that breaks a rule the rest of your code already keeps.",
   "author": {
     "name": "Aleksander Wojnarowicz"
   },

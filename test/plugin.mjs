@@ -40,7 +40,7 @@ assert.equal(typeof manifest.description, 'string');
 assert.ok(manifest.description.trim().length > 0, 'description must be non-empty');
 assert.equal(
   manifest.description,
-  'Find UI spacing, color, and component inconsistencies across your frontend.',
+  'Finds the one place that breaks a rule the rest of your code already keeps.',
   'plugin.json description must match the Claude Code plugin directory listing',
 );
 
