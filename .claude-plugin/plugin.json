@@ -1,7 +1,7 @@
 {
   "name": "odd-one-out",
   "version": "0.5.0",
-  "description": "Finds places that deviate from the convention of the project itself: N times this way, once differently. Java, JavaScript, TypeScript, Maven pom.xml, SQL migrations on Supabase.",
+  "description": "Find UI spacing, color, and component inconsistencies across your frontend.",
   "author": {
     "name": "Aleksander Wojnarowicz"
   },

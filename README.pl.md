@@ -18,30 +18,11 @@
 
 Znajduje odchylenia od konwencji w Javie, JavaScripcie, TypeScripcie, Maven `pom.xml` i migracjach SQL, porównując każde miejsce z resztą tego samego repozytorium.
 
-## Wymagania
-
-- Node.js 18 albo nowszy
-- macOS, Linux albo Windows
-- npm instaluje parsery WebAssembly razem z pakietem. Bez natywnego budowania.
-
-## Szybki start
-
 ```bash
-npx odd-one-out js .                      # skan JavaScript i TypeScript w tym katalogu
-npx odd-one-out js . --format sarif       # SARIF 2.1.0 na stdout
-npx odd-one-out js . --quiet              # CI: te same kody wyjścia, bez raportu tekstowego
-npx odd-one-out --version                 # wypisz zainstalowaną wersję
+npx odd-one-out js .
 ```
 
-W Claude Code (v2.1.337+): `/plugin install wojnarowicz-dev/odd-one-out`
-
-Po instalacji: `npx odd-one-out --version`, potem `npx odd-one-out js .`
-
-Ta strona opisuje wersję 0.5.0. W npm jest jeszcze 0.4.0; do czasu publikacji 0.5.0 zainstaluj aktualny kod w swoim projekcie: `npm install -D github:wojnarowicz-dev/odd-one-out`, a powyższe polecenie użyje właśnie jego.
-
 Pozostałe wywołanie `persistDraft` na stronie z notatkami kończy się kodem `1`:
-
-Strona z notatkami definiuje `openEditor`, `closeEditor` i `saveNote`. Zostaje jedno wywołanie po usuniętej funkcji:
 
 ```
 # odd-one-out / js: nazwa wolana jak funkcja, nigdzie niezdefiniowana
@@ -68,6 +49,33 @@ podsumowanie: doDecyzji=1  wyjasnione=0  nieDotyczy=0  nieodczytane=0
 
 `persistDraft` jest wołane raz i nigdzie na tej stronie niezdefiniowane. Pozostałe trzy nazwy są rozpoznane.
 
+```yaml
+steps:
+  - uses: actions/checkout@v6
+  - uses: wojnarowicz-dev/odd-one-out@v0
+```
+
+## Wymagania
+
+- Node.js 18 albo nowszy
+- macOS, Linux albo Windows
+- npm instaluje parsery WebAssembly razem z pakietem. Bez natywnego budowania.
+
+## Szybki start
+
+```bash
+npx odd-one-out js .                      # skan JavaScript i TypeScript w tym katalogu
+npx odd-one-out js . --format sarif       # SARIF 2.1.0 na stdout
+npx odd-one-out js . --quiet              # CI: te same kody wyjścia, bez raportu tekstowego
+npx odd-one-out --version                 # wypisz zainstalowaną wersję
+```
+
+W Claude Code (v2.1.337+): `/plugin install wojnarowicz-dev/odd-one-out`
+
+Po instalacji: `npx odd-one-out --version`, potem `npx odd-one-out js .`
+
+Ta strona opisuje wersję 0.5.0. W npm jest jeszcze 0.4.0; do czasu publikacji 0.5.0 zainstaluj aktualny kod w swoim projekcie: `npm install -D github:wojnarowicz-dev/odd-one-out`, a powyższe polecenie użyje właśnie jego.
+
 Pięć detektorów. Liczba pochodzi z pomocy CLI na Node.js; powtórz przez `npx odd-one-out --help`.
 
 Java działa tak samo na parach wywołań:
@@ -93,7 +101,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: wojnarowicz-dev/odd-one-out@master
+      - uses: wojnarowicz-dev/odd-one-out@v0
 ```
 
 Opcjonalnie: `odd-one-out init` zapisuje `.github/workflows/odd-one-out.yml` po obejrzeniu projektu. `--dry-run` wypisuje workflow i nic nie zapisuje. W Claude Code `/odd-one-out-init` pokazuje ten podgląd i zapisuje plik dopiero po potwierdzeniu.

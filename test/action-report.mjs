@@ -235,7 +235,7 @@ function findingDoc(count, messageFor) {
     assert.match(wf, /persist-credentials:\s*false/, file + ' checkout must set persist-credentials: false');
   }
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.match(readme, /uses: wojnarowicz-dev\/odd-one-out@master\n/);
+  assert.match(readme, /uses: wojnarowicz-dev\/odd-one-out@v0\n/);
   assert.doesNotMatch(readme, /detector: js\n\s+path: \.\n\s+format: sarif/);
   assert.match(readme, /permissions:\s*\{\}/);
   assert.match(readme, /ubuntu-24\.04/);

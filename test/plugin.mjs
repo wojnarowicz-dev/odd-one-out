@@ -38,6 +38,11 @@ assert.equal(manifest.version, pkg.version, 'plugin.json version must match pack
 
 assert.equal(typeof manifest.description, 'string');
 assert.ok(manifest.description.trim().length > 0, 'description must be non-empty');
+assert.equal(
+  manifest.description,
+  'Find UI spacing, color, and component inconsistencies across your frontend.',
+  'plugin.json description must match the Claude Code plugin directory listing',
+);
 
 assert.equal(typeof manifest.author, 'object');
 assert.ok(manifest.author && !Array.isArray(manifest.author), 'author must be an object');
@@ -152,7 +157,52 @@ function fencedBlocks(markdown) {
 const exampleBlocks = fencedBlocks(readme)
   .filter((block) => /npx odd-one-out|node bin\/odd-one-out\.mjs/.test(block));
 assert.ok(exampleBlocks.length >= 3, 'README.md must include at least 3 working CLI examples');
+assert.match(readme, /npx odd-one-out js \./, 'README.md must show the zero-config command');
+assert.match(readme, /persistDraft/, 'README.md must show a caught inconsistency');
+assert.match(readme, /uses: wojnarowicz-dev\/odd-one-out@v0/,
+  'README.md must show the Marketplace Action snippet');
+
+const requiredKeywords = [
+  'cli', 'static-analysis', 'code-quality', 'github-action', 'claude-code',
+  'developer-tools', 'mit', 'design-system', 'css', 'ui-audit', 'frontend',
+];
+for (const keyword of requiredKeywords) {
+  assert.ok(pkg.keywords.includes(keyword), `package.json keywords must include ${keyword}`);
+}
+assert.equal(pkg.keywords.length, new Set(pkg.keywords).size, 'package.json keywords must be unique');
+
+const actionYml = fs.readFileSync(path.join(ROOT, 'action.yml'), 'utf8');
+assert.match(actionYml, /using:\s*'composite'|using:\s*'node24'/,
+  'action.yml must use composite or node24');
+assert.doesNotMatch(actionYml, /using:\s*'node20'/, 'action.yml must not use retired node20');
+assert.match(actionYml, /icon:\s*'layers'/);
+assert.match(actionYml, /color:\s*'purple'/);
+const actionName = /^name:\s*'([^']+)'/m.exec(actionYml);
+assert.ok(actionName, 'action.yml must declare a quoted name');
+assert.notEqual(actionName[1].toLowerCase(), 'code quality');
+assert.notEqual(actionName[1].toLowerCase(), 'code review');
+assert.notEqual(actionName[1].toLowerCase(), 'continuous integration');
+assert.notEqual(actionName[1].toLowerCase(), 'security');
+assert.notEqual(actionName[1].toLowerCase(), 'testing');
+assert.notEqual(actionName[1].toLowerCase(), 'utilities');
+const actionDescription = /^description:\s*"([^"]+)"/m.exec(actionYml);
+assert.ok(actionDescription, 'action.yml must declare a quoted description');
+assert.ok(actionDescription[1].length < 125, 'action.yml description must be shorter than 125 characters');
+
+const hooksPath = path.join(ROOT, '.pre-commit-hooks.yaml');
+assert.ok(fs.existsSync(hooksPath), '.pre-commit-hooks.yaml must exist');
+const hooks = fs.readFileSync(hooksPath, 'utf8');
+assert.match(hooks, /^- id: odd-one-out$/m);
+assert.match(hooks, /^\s+entry: odd-one-out/m);
+assert.match(hooks, /^\s+language: node$/m);
+
+for (const file of ['commands/odd-one-out.md', 'commands/odd-one-out-init.md', 'skills/odd-one-out/SKILL.md']) {
+  const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
+  assert.match(text, /node "\$\{CLAUDE_PLUGIN_ROOT\}\//, `${file} must run the bundled CLI`);
+  assert.equal(text.includes('npx'), false, `${file} must not mention npx`);
+}
 
 console.log('  PASS  plugin.json is valid, version matches package.json, required fields are set');
 console.log('  PASS  commands/odd-one-out.md runs the bundled CLI and does not invoke npx');
 console.log('  PASS  README.md and CONTRIBUTING.md document install and local CI');
+console.log('  PASS  Marketplace metadata, pre-commit hook, and README first screen match the listing contract');
