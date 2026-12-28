@@ -66,6 +66,11 @@ assert.equal(command.includes('npx '), false,
 assert.match(command, /bin\/odd-one-out\.mjs/,
   'the slash command must use the package.json bin entry');
 assert.match(command, /exit code/i, 'the slash command must tell Claude to inspect the exit code');
+assert.match(command, /deps <path>/, 'the slash command must include the deps detector');
+assert.match(command, /Shared-layer bypasses in Java, JavaScript, and TypeScript/,
+  'the slash command must run deps on JavaScript and TypeScript as well as Java');
+assert.match(command, /--fail-on-state/,
+  'after alignment the slash command must re-scan with --fail-on-state so leftover findings still fail');
 
 const commandFront = command.match(/^---\n([\s\S]*?)\n---/);
 assert.ok(commandFront, 'commands/odd-one-out.md must start with YAML front matter');
@@ -80,6 +85,10 @@ const skill = fs.readFileSync(skillPath, 'utf8');
 assert.match(skill, /node "\$\{CLAUDE_PLUGIN_ROOT\}\//,
   'the skill must run the bundled CLI from CLAUDE_PLUGIN_ROOT');
 assert.equal(skill.includes('npx '), false, 'the skill must not invoke npx');
+assert.match(skill, /deps\s+<java-js-ts-source-dir>/,
+  'the skill must point deps at Java, JavaScript, and TypeScript sources');
+assert.match(skill, /--fail-on-state/,
+  'the skill must re-scan with --fail-on-state after alignment');
 const skillFront = skill.match(/^---\n([\s\S]*?)\n---/);
 assert.ok(skillFront, 'SKILL.md must start with YAML front matter');
 assert.match(skillFront[1], /^description: .+$/m,

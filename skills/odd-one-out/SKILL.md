@@ -22,7 +22,7 @@ skip single-function bug hunts.
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" js    <web-project-dir>
 node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" java  <java-source-dir>
-node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" deps  <java-source-dir>
+node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" deps  <java-js-ts-source-dir>
 node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" sql   <migrations-dir>
 node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" pom   --pom <pom.xml> --tree <deptree.txt>
 node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" rank  .odd-one-out/java.json .odd-one-out/sql.json
@@ -76,7 +76,7 @@ Tool: `odd_one_out_scan` with `detector` (`js`, `java`, `sql`, or `deps`) and
 1. Run the matching detector with `--lang en`.
 2. For `js`, confirm the header contains `rule=orphan`.
 3. Confirm exit `0`, `1`, or `2` as above.
-4. Re-run with the same `--json` path; a clean tree should exit `0` with no NEW findings.
+4. After any requested alignment, re-run with `--fail-on-state` and confirm exit `0`. A second `--json` run can exit `0` while unchanged leftovers remain.
 5. For SARIF, confirm `"version": "2.1.0"` and `runs[0].results`.
 6. For MCP, `initialize` then `tools/list` must expose `odd_one_out_scan`.
 7. Before calling a finding a bug, check whether the missing call lives one level up (caller, try-with-resources, another lifecycle hook).
