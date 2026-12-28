@@ -4,11 +4,31 @@
 // in a path or message would otherwise split the command or be eaten by the
 // runner, so every value is escaped before it is printed.
 
+/**
+ * @typedef {import('./types.mjs').SarifLog} SarifLog
+ * @typedef {import('./types.mjs').SarifResult} SarifResult
+ */
+
+/**
+ * @param {unknown} doc
+ * @returns {SarifResult[]}
+ */
 function resultsOf(doc) {
-  const run = doc && Array.isArray(doc.runs) ? doc.runs[0] : null;
-  return run && Array.isArray(run.results) ? run.results : [];
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc) || !('runs' in doc) || !Array.isArray(doc.runs)) return [];
+  const run = doc.runs[0];
+  if (!run || typeof run !== 'object' || !('results' in run) || !Array.isArray(run.results)) return [];
+  /** @type {SarifResult[]} */
+  const results = [];
+  for (const item of run.results) {
+    if (item && typeof item === 'object' && !Array.isArray(item)) results.push(item);
+  }
+  return results;
 }
 
+/**
+ * @param {SarifResult | undefined} result
+ * @returns {{ uri: string, line: number }}
+ */
 function locationOf(result) {
   const loc = result && Array.isArray(result.locations) ? result.locations[0] : null;
   const phys = loc && loc.physicalLocation ? loc.physicalLocation : {};
@@ -17,13 +37,21 @@ function locationOf(result) {
   return { uri, line: Number.isFinite(line) && line > 0 ? line : 1 };
 }
 
+/**
+ * @param {string | undefined} level
+ * @returns {'error' | 'notice' | 'warning'}
+ */
 function commandFor(level) {
   if (level === 'error') return 'error';
   if (level === 'note' || level === 'none') return 'notice';
   return 'warning';
 }
 
-/** Escape a workflow-command message: %, CR, LF. */
+/**
+ * Escape a workflow-command message: %, CR, LF.
+ * @param {unknown} value
+ * @returns {string}
+ */
 export function escapeGithubData(value) {
   return String(value ?? '')
     .replace(/%/g, '%25')
@@ -31,17 +59,29 @@ export function escapeGithubData(value) {
     .replace(/\n/g, '%0A');
 }
 
-/** Escape a workflow-command property: data rules, plus `:` and `,`. */
+/**
+ * Escape a workflow-command property: data rules, plus `:` and `,`.
+ * @param {unknown} value
+ * @returns {string}
+ */
 export function escapeGithubProperty(value) {
   return escapeGithubData(value)
     .replace(/:/g, '%3A')
     .replace(/,/g, '%2C');
 }
 
+/**
+ * @param {unknown} value
+ * @returns {string}
+ */
 function oneLine(value) {
   return String(value ?? '').replace(/[\r\n]+/g, ' ');
 }
 
+/**
+ * @param {unknown} value
+ * @returns {string}
+ */
 function markdownCell(value) {
   return oneLine(value)
     .replace(/&/g, '&amp;')
@@ -52,8 +92,13 @@ function markdownCell(value) {
     .replace(/\|/g, '\\|');
 }
 
-/** GitHub workflow commands for every SARIF result, one per line. */
+/**
+ * GitHub workflow commands for every SARIF result, one per line.
+ * @param {unknown} doc
+ * @returns {string}
+ */
 export function formatGithubAnnotations(doc) {
+  /** @type {string[]} */
   const lines = [];
   for (const result of resultsOf(doc)) {
     const ruleId = result.ruleId || 'odd-one-out';
@@ -67,7 +112,11 @@ export function formatGithubAnnotations(doc) {
   return lines.length ? lines.join('\n') + '\n' : '';
 }
 
-/** Concise stdout summary. Never includes the SARIF document itself. */
+/**
+ * Concise stdout summary. Never includes the SARIF document itself.
+ * @param {unknown} doc
+ * @returns {string}
+ */
 export function formatHumanSummary(doc) {
   const results = resultsOf(doc);
   if (results.length === 0) return 'odd-one-out: no findings\n';
@@ -80,12 +129,17 @@ export function formatHumanSummary(doc) {
   return lines.join('\n') + '\n';
 }
 
-/** Markdown table for $GITHUB_STEP_SUMMARY, or a clean pass when empty. */
+/**
+ * Markdown table for $GITHUB_STEP_SUMMARY, or a clean pass when empty.
+ * @param {unknown} doc
+ * @returns {string}
+ */
 export function formatStepSummaryMarkdown(doc) {
   const results = resultsOf(doc);
   if (results.length === 0) {
     return '## odd-one-out\n\nNo findings.\n';
   }
+  /** @type {string[]} */
   const rows = [
     '## odd-one-out',
     '',

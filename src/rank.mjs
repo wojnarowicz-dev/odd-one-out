@@ -21,6 +21,16 @@ import { t } from './lang.mjs';
 // The scale is ordinal, not a probability. 94 does not mean "94% chance this is
 // a bug" — it means "read this before the finding scored 32".
 
+/**
+ * @typedef {import('./types.mjs').Finding} Finding
+ * @typedef {import('./types.mjs').FindingMeta} FindingMeta
+ * @typedef {import('./types.mjs').Snapshot} Snapshot
+ * @typedef {import('./types.mjs').RankedFinding} RankedFinding
+ */
+
+/**
+ * @param {FindingMeta | Record<string, unknown> | undefined} meta
+ */
 export function components(meta = {}) {
   const m = meta || {};
   const odd = Number(m.odd ?? m.viol ?? 1) || 1;
@@ -43,6 +53,10 @@ export function components(meta = {}) {
   return { conventionality, population, rarity, odd, pop };
 }
 
+/**
+ * @param {FindingMeta | Record<string, unknown> | undefined} meta
+ * @returns {number}
+ */
 export function score(meta) {
   const c = components(meta);
   return Math.round(100 * c.conventionality * c.population * c.rarity);
@@ -61,11 +75,21 @@ const NOT_A_FINDING = new Set(['MIGRATION', 'TOO_LITTLE', 'TO_CHECK']);
 // The unit comes from meta.unit (Java: kind + line of the enclosing function),
 // and where that is absent, from the file+line pair. The line number is safe
 // here because merging happens WITHIN A SINGLE run, not between runs.
+/**
+ * @param {Finding} f
+ * @param {string} detector
+ * @returns {string}
+ */
 function unitKey(f, detector) {
   return [detector, f.file, (f.meta && f.meta.unit) || f.line || 0].join('|');
 }
 
+/**
+ * @param {Snapshot[]} snapshots
+ * @returns {RankedFinding[]}
+ */
 export function rankSnapshots(snapshots) {
+  /** @type {Map<string, RankedFinding>} */
   const groups = new Map();
   for (const s of snapshots)
     for (const f of s.findings) {
@@ -77,14 +101,19 @@ export function rankSnapshots(snapshots) {
       const prev = groups.get(k);
       if (!prev) { groups.set(k, { ...rec, also: [] }); continue; }
       // the strongest rule stays; weaker ones are listed beside it
-      if (rec.score > prev.score) groups.set(k, { ...rec, also: [...prev.also, prev.rule] });
-      else prev.also.push(rec.rule);
+      if (rec.score > prev.score) groups.set(k, { ...rec, also: [...prev.also, prev.rule ?? ''] });
+      else if (rec.rule) prev.also.push(rec.rule);
     }
   const out = [...groups.values()];
   out.sort((a, b) => b.score - a.score || a.file.localeCompare(b.file));
   return out;
 }
 
+/**
+ * @param {Snapshot[]} snapshots
+ * @param {{ top?: number, ageDir?: string | null, stability?: boolean }} [opts]
+ * @returns {Promise<RankedFinding[]>}
+ */
 export async function printRanking(snapshots, { top = 20, ageDir = null, stability = false } = {}) {
   const ranked = rankSnapshots(snapshots);
 
@@ -124,7 +153,7 @@ export async function printRanking(snapshots, { top = 20, ageDir = null, stabili
     }
   }
   const skipped = snapshots.reduce((n, s) =>
-    n + s.findings.filter(f => f.meta && NOT_A_FINDING.has(f.meta.kind)).length, 0);
+    n + s.findings.filter(f => f.meta && f.meta.kind !== undefined && NOT_A_FINDING.has(f.meta.kind)).length, 0);
 
   console.log(t('rankTitle'));
   console.log(t('rankSnapshots', snapshots.length, snapshots.map(s => s.detector).join(', ')));
@@ -136,6 +165,7 @@ export async function printRanking(snapshots, { top = 20, ageDir = null, stabili
   console.log('');
 
   ranked.slice(0, top).forEach((f, i) => {
+    if (!f.detector || !f.file) return;
     const c = f.comp;
     console.log(String(i + 1).padStart(3) + '. [' + String(f.score).padStart(3) + ']  ' +
       f.detector.padEnd(5) + '  ' + f.file + (f.line ? ':' + f.line : ''));

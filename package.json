@@ -62,7 +62,8 @@
     "readme-check": "node test/readme-check.mjs",
     "baseline": "node test/baseline.mjs",
     "sarif": "node test/sarif.mjs",
-    "mcp": "node test/mcp.mjs"
+    "mcp": "node test/mcp.mjs",
+    "typecheck": "npm --prefix .ci/typecheck exec -- tsc -p tsconfig.json --noEmit"
   },
   "keywords": [
     "cli",

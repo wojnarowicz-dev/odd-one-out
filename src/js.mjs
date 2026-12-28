@@ -28,8 +28,9 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const argv = process.argv.slice(2);
 const ROOT = argv[0];
+if (!ROOT) process.exit(2);
 const flag = makeFlag(argv);
-const TOP = +flag('top', 20);
+const TOP = Number(flag('top', 20) ?? 20);
 // Printed label follows the message language. `sierota` remains accepted so
 // older command lines and the Polish default keep working. The snapshot stores
 // the canonical id `orphan`, independent of --lang, so a fingerprint does not
@@ -65,6 +66,11 @@ Deno Object.keys require module exports process Buffer
 `.trim().split(/\s+/));
 
 // ---- collecting files ----
+/**
+ * @param {string} dir
+ * @param {{ html: string[], script: string[] }} [acc]
+ * @returns {{ html: string[], script: string[] }}
+ */
 function collect(dir, acc = { html: [], script: [] }) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
@@ -85,6 +91,7 @@ function collect(dir, acc = { html: [], script: [] }) {
 //
 // We blank the comment body with spaces, KEEPING the newlines — otherwise the
 // line numbers in the report drift.
+/** @param {string} src */
 function blankOutHtmlComments(src) {
   return src.replace(/<!--[\s\S]*?-->/g, m => m.replace(/[^\n]/g, ' '));
 }
@@ -93,6 +100,11 @@ function blankOutHtmlComments(src) {
 // quote, or `/`, so `data-type` is not read as `type` and a following
 // attribute is still found when the separator is omitted. Quoted and
 // unquoted values both count.
+/**
+ * @param {string} attrs
+ * @param {string} name
+ * @returns {string | null}
+ */
 function htmlAttr(attrs, name) {
   const re = new RegExp(
     '(?:^|[\\s"\'/])' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'=<>`]+))',
@@ -100,12 +112,13 @@ function htmlAttr(attrs, name) {
   );
   const m = attrs.match(re);
   if (!m) return null;
-  return m[1] !== undefined ? m[1] : m[2] !== undefined ? m[2] : m[3];
+  return m[1] !== undefined ? m[1] : m[2] !== undefined ? m[2] : (m[3] ?? null);
 }
 
 // Browsers still execute the legacy JavaScript MIME types, including
 // application/x-javascript and text/javascript1.5. JSON, import maps and
 // templates are not in that set.
+/** @param {string | null} type */
 function isJavaScriptType(type) {
   if (!type || type === 'module') return true;
   return /^(?:text|application)\/(?:x-)?(?:java|ecma)script(?:1\.[0-5])?$/.test(type)
@@ -113,15 +126,27 @@ function isJavaScriptType(type) {
     || type === 'text/livescript';
 }
 
+/**
+ * @typedef {object} HtmlScript
+ * @property {string} [external]
+ * @property {string} [content]
+ * @property {number} [lineOffset]
+ */
+
+/**
+ * @param {string} raw
+ * @returns {HtmlScript[]}
+ */
 function scriptsFromHtml(raw) {
   const src = blankOutHtmlComments(raw);
+  /** @type {HtmlScript[]} */
   const out = [];
   const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
   let m;
   while ((m = re.exec(src)) !== null) {
     const attrs = m[1] || '';
     const typeAttr = htmlAttr(attrs, 'type');
-    const type = typeAttr ? typeAttr.toLowerCase().split(';')[0].trim() : '';
+    const type = typeAttr ? (typeAttr.toLowerCase().split(';')[0] ?? '').trim() : '';
     const isJs = isJavaScriptType(type);
     const srcAttr = htmlAttr(attrs, 'src');
     if (srcAttr) {
@@ -129,7 +154,7 @@ function scriptsFromHtml(raw) {
       continue;
     }
     if (!isJs) continue;
-    const content = m[2];
+    const content = m[2] ?? '';
     const before = src.slice(0, m.index + m[0].indexOf(content));
     out.push({ content, lineOffset: before.split('\n').length - 1 });
   }
@@ -137,12 +162,23 @@ function scriptsFromHtml(raw) {
 }
 
 // ---- definitions and calls from the tree ----
+/**
+ * @param {import('web-tree-sitter').Tree | null} tree
+ * @param {string} src
+ */
 function analyse(tree, src) {
+  /** @type {Set<string>} */
   const definitions = new Set();
+  /** @type {Array<{ name: string, line: number }>} */
   const calls = [];   // {name, line}
+  /** @type {Set<string>} */
   const globals = new Set();   // window.X = ...
 
+  /**
+   * @param {import('web-tree-sitter').Node | null} n
+   */
   const walk = (n) => {
+    if (!n) return;
     switch (n.type) {
       case 'function_declaration':
       case 'generator_function_declaration':
@@ -172,7 +208,10 @@ function analyse(tree, src) {
         break;
       }
       case 'import_clause':
-        if (n.child(0)?.type === 'identifier') definitions.add(n.child(0).text);
+        {
+          const first = n.child(0);
+          if (first?.type === 'identifier') definitions.add(first.text);
+        }
         break;
       case 'shorthand_property_identifier_pattern':
         definitions.add(n.text);
@@ -180,8 +219,10 @@ function analyse(tree, src) {
       case 'pair_pattern': {
         const v = n.childForFieldName('value');
         if (v && v.type === 'identifier') definitions.add(v.text);
-        if (v?.type === 'assignment_pattern' && v.childForFieldName('left')?.type === 'identifier')
-          definitions.add(v.childForFieldName('left').text);
+        if (v?.type === 'assignment_pattern' && v.childForFieldName('left')?.type === 'identifier') {
+          const left = v.childForFieldName('left');
+          if (left) definitions.add(left.text);
+        }
         break;
       }
       case 'assignment_expression': {
@@ -207,7 +248,7 @@ function analyse(tree, src) {
     }
     for (let i = 0; i < n.childCount; i++) walk(n.child(i));
   };
-  walk(tree.rootNode);
+  if (tree) walk(tree.rootNode);
   return { definitions, calls, globals };
 }
 
@@ -231,19 +272,28 @@ const sources = collect(ROOT);
     process.exit(2);
   }
 }
+/** @param {string} f */
 const rel = f => path.relative(ROOT, f).replace(/\\/g, '/');
 
 // A local src is resolved against the page first, so `../app.js` still finds
 // the file the scan already read. Suffix matching stays as the fallback for
 // the paths that already worked that way. A remote URL matches nothing here.
+/**
+ * @param {string} htmlFile
+ * @param {string} src
+ * @returns {Set<string> | null}
+ */
 function namesForExternal(htmlFile, src) {
-  const clean = src.split('?')[0].split('#')[0];
+  const rootDir = ROOT;
+  if (!rootDir) return null;
+  const clean = (src.split('?')[0] ?? '').split('#')[0] ?? '';
   if (clean && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) && !clean.startsWith('//')) {
     const resolved = path.resolve(path.dirname(htmlFile), clean);
     const key = rel(resolved);
-    if (globalsFromFile.has(key)) return globalsFromFile.get(key);
+    const cached = globalsFromFile.get(key);
+    if (cached) return cached;
     for (const [pathArg, names] of globalsFromFile)
-      if (path.resolve(ROOT, pathArg) === resolved) return names;
+      if (path.resolve(rootDir, pathArg) === resolved) return names;
   }
   const suffix = clean.replace(/^\.?\//, '');
   const merged = new Set();
@@ -257,6 +307,7 @@ function namesForExternal(htmlFile, src) {
 }
 
 // globals exposed by script files (window.X = ..., top-level functions)
+/** @type {Map<string, Set<string>>} */
 const globalsFromFile = new Map();   // pathArg relPath -> Set(names)
 for (const f of sources.script) {
   const src = readSource(f);
@@ -264,7 +315,9 @@ for (const f of sources.script) {
   globalsFromFile.set(rel(f), new Set([...a.definitions]));
 }
 
+/** @type {Array<{ file: string, line: number, name: string, callCount: number, definitionsOnPage: number }>} */
 const findings = [];
+/** @type {Array<{ file: string, line: number, name: string, unread: string[] }>} */
 const notJudged = [];
 let pagesScanned = 0, inlineBlocks = 0;
 
@@ -278,6 +331,7 @@ for (const f of sources.html) {
 
   // names this page knows from the outside
   const known = new Set(BUILTINS);
+  /** @type {string[]} */
   const unread = [];
   for (const b of blocks) {
     if (!b.external) continue;
@@ -288,12 +342,13 @@ for (const f of sources.html) {
 
   // own definitions from ALL inline scripts on this page
   const own = new Set();
+  /** @type {Array<{ name: string, line: number }>} */
   const allCalls = [];
   for (const b of inline) {
-    const a = analyse(parser.parse(b.content), b.content);
+    const a = analyse(parser.parse(b.content ?? ''), b.content ?? '');
     for (const d of a.definitions) own.add(d);
     for (const w of a.calls)
-      allCalls.push({ ...w, line: w.line + b.lineOffset });
+      allCalls.push({ ...w, line: w.line + (b.lineOffset ?? 0) });
   }
 
   const seen = new Set();
@@ -342,13 +397,14 @@ diffHeader(w);
 console.log('');
 
 w.toShow.slice(0, TOP).forEach((f, i) => {
+  const meta = f.meta || {};
   console.log('## [' + (i + 1) + '] ' + f.anchor + '  —  ' + f.file + ':' + f.line);
   console.log('');
   console.log(t('secInconsistent'));
-  console.log(t('jsBody1', f.meta.callCount));
+  console.log(t('jsBody1', meta.callCount));
   console.log(t('jsBody2'));
   console.log(t('jsBody3'));
-  console.log(t('jsBody4', f.meta.sup));
+  console.log(t('jsBody4', meta.sup));
   console.log('');
   console.log(t('secFix'));
   console.log(t('jsFix'));

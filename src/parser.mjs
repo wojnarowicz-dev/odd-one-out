@@ -11,8 +11,10 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const WASM = require.resolve('tree-sitter-java/tree-sitter-java.wasm');
 
+/** @type {import('web-tree-sitter').Parser | null} */
 let cached = null;
 
+/** @returns {Promise<import('web-tree-sitter').Parser>} */
 export async function javaParser() {
   if (cached) return cached;
   await Parser.init();
@@ -21,6 +23,20 @@ export async function javaParser() {
   p.setLanguage(lang);
   cached = p;
   return p;
+}
+
+/**
+ * @param {import('web-tree-sitter').Node} node
+ * @returns {import('web-tree-sitter').Node[]}
+ */
+export function childrenOf(node) {
+  /** @type {import('web-tree-sitter').Node[]} */
+  const out = [];
+  for (let i = 0; i < node.childCount; i++) {
+    const child = node.child(i);
+    if (child) out.push(child);
+  }
+  return out;
 }
 
 export { WASM as JAVA_WASM_PATH };

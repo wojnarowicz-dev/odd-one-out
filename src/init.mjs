@@ -13,6 +13,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { t } from './lang.mjs';
 import { loadConfig, CONFIG_NAME } from './config.mjs';
+import { errorCode, errorMessage } from './errors.mjs';
+
+/**
+ * @typedef {import('./types.mjs').LoadedConfig} LoadedConfig
+ *
+ * @typedef {object} InitLayout
+ * @property {boolean} js
+ * @property {boolean} jsScripts
+ * @property {boolean} java
+ * @property {boolean} sql
+ * @property {string} javaDir
+ * @property {string} sqlDir
+ * @property {string[]} detectors
+ *
+ * @typedef {object} InitArgs
+ * @property {boolean} [dryRun]
+ * @property {boolean} [force]
+ * @property {string} [dir]
+ * @property {string} [error]
+ */
 
 export const CHECKOUT_SHA = 'd23441a48e516b6c34aea4fa41551a30e30af803';
 export const SETUP_NODE_SHA = '249970729cb0ef3589644e2896645e5dc5ba9c38';
@@ -25,16 +45,25 @@ const JS_HTML = /\.html?$/i;
 const JS_SCRIPT = /\.(js|mjs|cjs|ts|mts)$/i;
 const PREFERRED_SQL = ['supabase/migrations', 'migrations', 'db/migrations'];
 
+/**
+ * @param {string} p
+ * @returns {string}
+ */
 function toPosix(p) {
   return p.split(path.sep).join('/');
 }
 
+/**
+ * @param {string[]} argv
+ * @returns {InitArgs}
+ */
 function parseArgs(argv) {
   let dryRun = false;
   let force = false;
   let dir = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    if (a === undefined) continue;
     if (a === '--dry-run') { dryRun = true; continue; }
     if (a === '--force') { force = true; continue; }
     if (a === '--lang') { i++; continue; }
@@ -45,6 +74,12 @@ function parseArgs(argv) {
   return { dryRun, force, dir: dir || '.' };
 }
 
+/**
+ * @template T
+ * @param {string} root
+ * @param {() => T} fn
+ * @returns {T}
+ */
 function withProjectCwd(root, fn) {
   const prev = process.cwd();
   process.chdir(root);
@@ -55,6 +90,11 @@ function withProjectCwd(root, fn) {
   }
 }
 
+/**
+ * @param {(rel: string, name: string) => void} visit
+ * @param {(rel: string) => boolean} shouldSkipDir
+ * @param {string} [dir]
+ */
 function walk(visit, shouldSkipDir, dir = '.') {
   let entries;
   try {
@@ -78,6 +118,11 @@ function walk(visit, shouldSkipDir, dir = '.') {
   }
 }
 
+/**
+ * @param {string} file
+ * @param {string} dir
+ * @returns {boolean}
+ */
 function underDir(file, dir) {
   return dir === '.' || file === dir || file.startsWith(dir + '/');
 }
@@ -85,6 +130,12 @@ function underDir(file, dir) {
 // Detectors start at the scan path and skip a directory or file when
 // `isExcluded` matches the relative path they joined. A file is readable only
 // when every segment from that scan path down to the file is allowed.
+/**
+ * @param {LoadedConfig} cfg
+ * @param {string} scanPath
+ * @param {string} file
+ * @returns {boolean}
+ */
 function visibleTo(cfg, scanPath, file) {
   if (!underDir(file, scanPath)) return false;
   const rest = scanPath === '.' ? file : file.slice(scanPath.length + 1);
@@ -97,7 +148,11 @@ function visibleTo(cfg, scanPath, file) {
   return true;
 }
 
-/** Read-only layout detection for the detectors this build ships. */
+/**
+ * Read-only layout detection for the detectors this build ships.
+ * @param {string} root
+ * @returns {InitLayout}
+ */
 export function inspectProject(root) {
   return withProjectCwd(root, () => {
     // The Action runs each detector with a relative path from the project
@@ -111,6 +166,7 @@ export function inspectProject(root) {
     const depsJavaSrcCfg = javaSrcCfg ? loadConfig([], javaSrc) : null;
 
     const sqlRootCfg = loadConfig([], '.');
+    /** @param {string} rel */
     const shouldSkipDir = (rel) => {
       try {
         if (fs.existsSync(path.join(rel, CONFIG_NAME))) return false;
@@ -137,11 +193,20 @@ export function inspectProject(root) {
     let javaAtRoot = false;
     let depsJavaInSrc = false;
     let depsJavaAtRoot = false;
+    /** @type {Set<string>} */
     const sqlDirs = new Set();
+    /** @type {Map<string, LoadedConfig>} */
     const sqlCfgCache = new Map();
+    /**
+     * @param {string} dir
+     * @returns {LoadedConfig}
+     */
     const sqlCfg = (dir) => {
-      if (!sqlCfgCache.has(dir)) sqlCfgCache.set(dir, loadConfig([], dir));
-      return sqlCfgCache.get(dir);
+      const cached = sqlCfgCache.get(dir);
+      if (cached) return cached;
+      const loaded = loadConfig([], dir);
+      sqlCfgCache.set(dir, loaded);
+      return loaded;
     };
 
     walk((rel, name) => {
@@ -166,6 +231,7 @@ export function inspectProject(root) {
     const deps = depsJava || jsScripts;
 
     const sqlDir = pickSqlDir(sqlDirs);
+    /** @type {string[]} */
     const detectors = [];
     if (js) detectors.push('js');
     if (java) detectors.push('java');
@@ -184,22 +250,39 @@ export function inspectProject(root) {
   });
 }
 
+/**
+ * @param {string} file
+ * @returns {string}
+ */
 function relDir(file) {
   const dir = path.posix.dirname(file);
   return dir === '.' ? '.' : dir;
 }
 
+/**
+ * @param {Set<string>} sqlDirs
+ * @returns {string | null}
+ */
 function pickSqlDir(sqlDirs) {
   if (sqlDirs.size === 0) return null;
   for (const preferred of PREFERRED_SQL) {
     if (sqlDirs.has(preferred)) return preferred;
   }
   if (sqlDirs.has('.')) return '.';
-  return [...sqlDirs].sort()[0];
+  return [...sqlDirs].sort()[0] ?? null;
 }
 
+/**
+ * @param {InitLayout} layout
+ * @returns {string[]}
+ */
 function scanSteps(layout) {
+  /** @type {string[]} */
   const steps = [];
+  /**
+   * @param {string} detector
+   * @param {string} scanPath
+   */
   const add = (detector, scanPath) => {
     steps.push('      - uses: wojnarowicz-dev/odd-one-out@v0');
     steps.push('        with:');
@@ -215,7 +298,11 @@ function scanSteps(layout) {
   return steps;
 }
 
-/** Hardened workflow text. Paths inside the YAML always use `/`. */
+/**
+ * Hardened workflow text. Paths inside the YAML always use `/`.
+ * @param {InitLayout} layout
+ * @returns {string}
+ */
 export function renderWorkflow(layout) {
   const lines = [
     '# Generated by odd-one-out init.',
@@ -246,18 +333,22 @@ export function renderWorkflow(layout) {
   return lines.join('\n');
 }
 
+/**
+ * @param {string} dirArg
+ * @returns {string | null}
+ */
 function requireProjectDir(dirArg) {
   const root = path.resolve(dirArg);
   let st;
   try {
     st = fs.statSync(root);
   } catch (e) {
-    if (e.code === 'ENOENT') {
+    if (errorCode(e) === 'ENOENT') {
       console.error(t('inputNoSuchPath', dirArg));
       console.error(t('inputHintPath'));
       return null;
     }
-    console.error(t('inputUnreadable', dirArg, e.code));
+    console.error(t('inputUnreadable', dirArg, errorCode(e)));
     console.error(t('inputHintPath'));
     return null;
   }
@@ -269,16 +360,24 @@ function requireProjectDir(dirArg) {
   return root;
 }
 
+/**
+ * @param {string} p
+ * @returns {fs.Stats | null}
+ */
 function lstatOrNull(p) {
   try {
     return fs.lstatSync(p);
   } catch (e) {
-    if (e.code === 'ENOENT') return null;
+    if (errorCode(e) === 'ENOENT') return null;
     throw e;
   }
 }
 
 /** Refuse a write that would follow a symlink out of the project. */
+/**
+ * @param {string} root
+ * @returns {string | null}
+ */
 function symlinkOnWritePath(root) {
   const parts = ['.github', 'workflows', 'odd-one-out.yml'];
   let cur = root;
@@ -291,6 +390,10 @@ function symlinkOnWritePath(root) {
   return null;
 }
 
+/**
+ * @param {string} dest
+ * @returns {boolean}
+ */
 function destinationExists(dest) {
   return lstatOrNull(dest) !== null;
 }
@@ -299,6 +402,12 @@ function destinationExists(dest) {
  * Run `odd-one-out init`. Returns the process exit code.
  * `--dry-run` prints YAML to stdout and writes nothing.
  */
+/**
+ * Run `odd-one-out init`. Returns the process exit code.
+ * `--dry-run` prints YAML to stdout and writes nothing.
+ * @param {string[]} argv
+ * @returns {number}
+ */
 export function runInit(argv) {
   const parsed = parseArgs(argv);
   if (parsed.error) {
@@ -306,7 +415,7 @@ export function runInit(argv) {
     return 2;
   }
 
-  const root = requireProjectDir(parsed.dir);
+  const root = requireProjectDir(parsed.dir || '.');
   if (!root) return 2;
 
   const layout = inspectProject(root);
@@ -334,7 +443,7 @@ export function runInit(argv) {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, yaml, 'utf8');
   } catch (e) {
-    console.error(t('initWriteFailed', dest, e && e.message ? e.message : String(e)));
+    console.error(t('initWriteFailed', dest, errorMessage(e)));
     return 2;
   }
 

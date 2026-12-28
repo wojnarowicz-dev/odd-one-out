@@ -27,6 +27,14 @@
  * `name` is what a person reads in the description; `keyword` is what npm
  * searches for; `detectors` are the commands that make the claim true.
  */
+/**
+ * @typedef {object} ScopeRow
+ * @property {string} name
+ * @property {string} keyword
+ * @property {string[]} detectors
+ */
+
+/** @type {ScopeRow[]} */
 export const SCOPE = [
   { name: 'Java',       keyword: 'java',       detectors: ['java', 'deps'] },
   { name: 'JavaScript', keyword: 'javascript', detectors: ['js'] },

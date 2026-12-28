@@ -4,6 +4,13 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 
+/**
+ * @typedef {import('./types.mjs').Finding} Finding
+ * @typedef {import('./types.mjs').SarifLog} SarifLog
+ * @typedef {import('./types.mjs').SarifResult} SarifResult
+ * @typedef {import('./types.mjs').SarifRun} SarifRun
+ */
+
 const require = createRequire(import.meta.url);
 const PKG = require('../package.json');
 
@@ -19,11 +26,23 @@ const RULE_HELP_ANCHORS = new Set([
   'wpis-nieobecny-w-drzewie',
 ]);
 
+/**
+ * @param {string} detector
+ * @param {string} ruleName
+ * @returns {string}
+ */
 function helpAnchor(detector, ruleName) {
   if (RULE_HELP_ANCHORS.has(ruleName)) return ruleName;
   return 'detector-' + detector;
 }
 
+/**
+ * @param {string} ruleId
+ * @param {string} file
+ * @param {number} line
+ * @param {string | undefined} anchor
+ * @returns {string}
+ */
 function fingerprintOf(ruleId, file, line, anchor) {
   return crypto.createHash('sha256')
     .update([ruleId, file, String(line || 1), anchor || ''].join('\x1f'))
@@ -31,6 +50,10 @@ function fingerprintOf(ruleId, file, line, anchor) {
     .slice(0, 16);
 }
 
+/**
+ * @param {string} p
+ * @returns {boolean}
+ */
 function existingFile(p) {
   try {
     return fs.existsSync(p) && fs.statSync(p).isFile();
@@ -39,6 +62,11 @@ function existingFile(p) {
   }
 }
 
+/**
+ * @param {string} filePath
+ * @param {string | undefined} rootDir
+ * @returns {string}
+ */
 function resolveFindingAbs(filePath, rootDir) {
   if (!filePath) return '';
   if (path.isAbsolute(filePath)) return filePath;
@@ -63,6 +91,12 @@ function resolveFindingAbs(filePath, rootDir) {
   return fromRoot;
 }
 
+/**
+ * @param {string} filePath
+ * @param {string | undefined} rootDir
+ * @param {string | undefined} baseDir
+ * @returns {string}
+ */
 function toRelativeUri(filePath, rootDir, baseDir) {
   if (!filePath) return '';
   const abs = resolveFindingAbs(filePath, rootDir);
@@ -70,8 +104,13 @@ function toRelativeUri(filePath, rootDir, baseDir) {
   return rel.split(path.sep).join('/');
 }
 
-/** Incomplete-scan notes printed by a detector on stdout. */
+/**
+ * Incomplete-scan notes printed by a detector on stdout.
+ * @param {string | null | undefined} stdout
+ * @returns {string[]}
+ */
 export function notesFromDetectorStdout(stdout) {
+  /** @type {string[]} */
   const notes = [];
   for (const line of String(stdout || '').split(/\r?\n/)) {
     const text = line.trim();
@@ -86,8 +125,9 @@ export function notesFromDetectorStdout(stdout) {
 /**
  * Build a valid SARIF 2.1.0 document from an odd-one-out snapshot.
  *
- * @param {{ detector?: string, root?: string, findings?: Array<object> }} snapshot
+ * @param {{ detector?: string, root?: string, findings?: Finding[] }} [snapshot]
  * @param {{ version?: string, baseDir?: string, notifications?: string[] }} [opts]
+ * @returns {SarifLog}
  */
 export function buildSarif(snapshot = {}, opts = {}) {
   const version = opts.version || PKG.version;
@@ -97,7 +137,9 @@ export function buildSarif(snapshot = {}, opts = {}) {
   const findings = Array.isArray(snapshot.findings) ? snapshot.findings : [];
   const notifications = Array.isArray(opts.notifications) ? opts.notifications.filter(Boolean) : [];
 
+  /** @type {Array<{ id: string, name: string, short: string, full: string, help: string, markdown: string, helpUri: string, tags: string[], securitySeverity: string, level: string }>} */
   const usedRules = [];
+  /** @type {Map<string, number>} */
   const ruleIndexById = new Map();
 
   const results = findings.map((f) => {
@@ -124,6 +166,7 @@ export function buildSarif(snapshot = {}, opts = {}) {
     const line = Math.max(1, Number(f.line) || 1);
     const uri = toRelativeUri(f.file || '', rootDir, baseDir);
     const msg = f.label || (det + '/' + ruleName + (f.anchor ? ': ' + f.anchor : ''));
+    /** @type {SarifResult} */
     const entry = {
       ruleId,
       ruleIndex: ruleIndexById.get(ruleId),
@@ -144,6 +187,7 @@ export function buildSarif(snapshot = {}, opts = {}) {
     return entry;
   });
 
+  /** @type {SarifRun} */
   const run = {
     tool: {
       driver: {

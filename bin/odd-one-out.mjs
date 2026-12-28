@@ -13,10 +13,18 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { t } from '../src/lang.mjs';
 import { valueOf, flagAll as allValues, firstPositional } from '../src/args.mjs';
+import { errorMessage } from '../src/errors.mjs';
+import { readSnapshot } from '../src/snapshot.mjs';
+import { help } from './usage.mjs';
+
+/**
+ * @typedef {import('../src/types.mjs').CommandSpec} CommandSpec
+ */
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(HERE, '..', 'src');
 
+/** @type {Record<string, CommandSpec>} */
 const COMMANDS = {
   java: {
     module: 'oddone.mjs',
@@ -68,7 +76,10 @@ const COMMANDS = {
   },
 };
 
-const { help } = await import(new URL('./usage.mjs', import.meta.url).href);
+/**
+ * @param {number} [code]
+ * @returns {never}
+ */
 const usage = (code = 0) => help(COMMANDS, code);
 
 const [cmd, ...rawRest] = process.argv.slice(2);
@@ -93,13 +104,14 @@ if (cmd === 'init') {
   const { runInit } = await import(pathToFileURL(path.join(SRC, 'init.mjs')).href);
   process.exit(runInit(rest));
 }
-if (!COMMANDS[cmd]) {
+const spec = COMMANDS[cmd];
+if (!spec) {
   console.error(t('unknownCommand', cmd));
   console.error('');
   usage(2);
 }
 if (rest.length === 0) {
-  console.error(t('inputMissingArg', cmd + ' ' + COMMANDS[cmd].arg));
+  console.error(t('inputMissingArg', cmd + ' ' + spec.arg));
   process.exit(2);
 }
 
@@ -107,13 +119,16 @@ if (cmd === 'diff') {
   const { readSnapshot, printDiff } = await import(
     pathToFileURL(path.join(SRC, 'snapshot.mjs')).href);
   // --lang consumes the next token, the same way --top does in the rank command
+  /** @type {string[]} */
   const files = [];
   for (let i = 0; i < rest.length; i++) {
-    if (rest[i] === '--lang') { i++; continue; }
-    if (rest[i].startsWith('--')) continue;
-    files.push(rest[i]);
+    const token = rest[i];
+    if (token === undefined) continue;
+    if (token === '--lang') { i++; continue; }
+    if (token.startsWith('--')) continue;
+    files.push(token);
   }
-  if (files.length !== 2) {
+  if (files.length !== 2 || files[0] === undefined || files[1] === undefined) {
     console.error(t('diffNeedsTwo'));
     process.exit(2);
   }
@@ -124,22 +139,28 @@ if (cmd === 'diff') {
 }
 
 if (cmd === 'rank') {
+  /** @param {string} f */
   const mod = f => pathToFileURL(path.join(SRC, f)).href;
-  const { readSnapshot } = await import(mod('snapshot.mjs'));
   const { printRanking } = await import(mod('rank.mjs'));
   // Flags that take a value consume the next token — without this, `--top 8`
   // puts "8" on the file list.
   const VALUE_FLAGS = new Set(['--top', '--age', '--lang']);
+  /** @type {string[]} */
   const files = [];
-  let top = 20, ageDir = null;
+  let top = 20;
+  /** @type {string | null} */
+  let ageDir = null;
   for (let i = 0; i < rest.length; i++) {
-    if (VALUE_FLAGS.has(rest[i])) {
-      if (rest[i] === '--top') top = +rest[i + 1];
-      if (rest[i] === '--age') ageDir = rest[i + 1];
+    const token = rest[i];
+    if (token === undefined) continue;
+    if (VALUE_FLAGS.has(token)) {
+      const next = rest[i + 1];
+      if (token === '--top' && next !== undefined) top = +next;
+      if (token === '--age' && next !== undefined) ageDir = next;
       i++; continue;
     }
-    if (rest[i].startsWith('--')) continue;
-    files.push(rest[i]);
+    if (token.startsWith('--')) continue;
+    files.push(token);
   }
   if (files.length === 0) {
     console.error(t('rankNeedsOne'));
@@ -153,6 +174,7 @@ if (cmd === 'rank') {
 // Without it a non-existent path produces a raw ENOENT with a stack trace,
 // which looks like the tool crashed when in fact somebody mistyped a path.
 {
+  /** @param {string} f */
   const mod = f => pathToFileURL(path.join(SRC, f)).href;
   const { requireDirectory, requireFile } = await import(mod('input.mjs'));
 
@@ -162,11 +184,11 @@ if (cmd === 'rank') {
     if (trees.length === 0) requireFile(null, '--tree <deptree.txt>');
     for (const tr of trees) requireFile(tr, '--tree');
   } else {
-    requireDirectory(firstPositional(rest), COMMANDS[cmd].arg);
+    requireDirectory(firstPositional(rest), spec.arg);
   }
 }
 
-const format = String(valueOf(rest, 'format', 'text')).toLowerCase();
+const format = String(valueOf(rest, 'format', 'text') ?? 'text').toLowerCase();
 const sarifFile = valueOf(rest, 'sarif');
 if (format !== 'text' && format !== 'json' && format !== 'sarif' && format !== 'github') {
   console.error(t('unknownFormat', format, 'text, json, sarif, github'));
@@ -175,15 +197,30 @@ if (format !== 'text' && format !== 'json' && format !== 'sarif' && format !== '
 
 if (format === 'sarif' || format === 'json' || format === 'github' || sarifFile) {
   const { buildSarif, notesFromDetectorStdout } = await import(pathToFileURL(path.join(SRC, 'sarif.mjs')).href);
+  /** @type {string[]} */
   const cleaned = [];
+  /** @type {string | null} */
   let userJson = null;
   for (let i = 0; i < rest.length; i++) {
-    if (rest[i] === '--format' || rest[i] === '--sarif') { i++; continue; }
-    if (rest[i] === '--json') { userJson = rest[i + 1]; i++; continue; }
-    cleaned.push(rest[i]);
+    const token = rest[i];
+    if (token === undefined) continue;
+    if (token === '--format' || token === '--sarif') { i++; continue; }
+    if (token === '--json') {
+      const next = rest[i + 1];
+      userJson = next === undefined ? null : next;
+      i++;
+      continue;
+    }
+    cleaned.push(token);
+  }
+  const detectorModule = spec.module;
+  if (!detectorModule) {
+    console.error(t('unknownCommand', cmd));
+    process.exit(2);
   }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ooo-fmt-'));
   const snapPath = userJson ? path.resolve(userJson) : path.join(tmpDir, 'snap.json');
+  /** @param {string} p */
   const fileHash = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
   let beforeHash = null;
   try {
@@ -197,7 +234,7 @@ if (format === 'sarif' || format === 'json' || format === 'github' || sarifFile)
   let readError = null;
   let stale = false;
   try {
-    child = spawnSync(process.execPath, [path.join(SRC, COMMANDS[cmd].module), ...cleaned, '--json', snapPath], {
+    child = spawnSync(process.execPath, [path.join(SRC, detectorModule), ...cleaned, '--json', snapPath], {
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
     });
@@ -211,7 +248,7 @@ if (format === 'sarif' || format === 'json' || format === 'github' || sarifFile)
           if (beforeHash && afterHash === beforeHash) {
             stale = true;
           } else {
-            snap = JSON.parse(raw.toString('utf8'));
+            snap = readSnapshot(snapPath);
           }
         }
       } catch (readErr) {
@@ -223,7 +260,7 @@ if (format === 'sarif' || format === 'json' || format === 'github' || sarifFile)
   }
 
   if (readError) {
-    console.error(t('snapshotReadError', snapPath, readError && readError.message ? readError.message : String(readError)));
+    console.error(t('snapshotReadError', snapPath, errorMessage(readError)));
     process.exit(2);
   }
   if (stale) {
@@ -250,7 +287,7 @@ if (format === 'sarif' || format === 'json' || format === 'github' || sarifFile)
       fs.mkdirSync(path.dirname(path.resolve(sarifFile)), { recursive: true });
       fs.writeFileSync(path.resolve(sarifFile), JSON.stringify(sarifDoc, null, 2) + '\n', 'utf8');
     } catch (writeErr) {
-      console.error(t('sarifWriteError', sarifFile, writeErr && writeErr.message ? writeErr.message : String(writeErr)));
+      console.error(t('sarifWriteError', sarifFile, errorMessage(writeErr)));
       process.exit(2);
     }
   }
@@ -264,7 +301,7 @@ if (format === 'sarif' || format === 'json' || format === 'github' || sarifFile)
     out = formatGithubAnnotations(sarifDoc);
   } else if (!userJson) {
     // Injected --json would add a saved-run line for a temp file that is already gone.
-    const textRun = spawnSync(process.execPath, [path.join(SRC, COMMANDS[cmd].module), ...cleaned], {
+    const textRun = spawnSync(process.execPath, [path.join(SRC, detectorModule), ...cleaned], {
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
     });
@@ -280,12 +317,23 @@ if (format === 'sarif' || format === 'json' || format === 'github' || sarifFile)
 // The detectors read process.argv.slice(2) — we swap it so they behave as if
 // they had been started directly.
 if (quiet) {
-  const textRun = spawnSync(process.execPath, [path.join(SRC, COMMANDS[cmd].module), ...rest], {
+  const quietModule = spec.module;
+  if (!quietModule) {
+    console.error(t('unknownCommand', cmd));
+    process.exit(2);
+  }
+  const textRun = spawnSync(process.execPath, [path.join(SRC, quietModule), ...rest], {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });
   if (textRun.stderr) process.stderr.write(textRun.stderr);
   process.exit(textRun.status ?? 2);
 }
-process.argv = [process.argv[0], path.join(SRC, COMMANDS[cmd].module), ...rest];
-await import(pathToFileURL(path.join(SRC, COMMANDS[cmd].module)).href);
+const runModule = spec.module;
+if (!runModule) {
+  console.error(t('unknownCommand', cmd));
+  process.exit(2);
+}
+const argv0 = process.argv[0] ?? 'node';
+process.argv = [argv0, path.join(SRC, runModule), ...rest];
+await import(pathToFileURL(path.join(SRC, runModule)).href);

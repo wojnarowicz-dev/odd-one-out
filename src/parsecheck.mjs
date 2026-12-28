@@ -24,11 +24,20 @@ for (const f of process.argv.slice(2)) {
     continue;
   }
   const t = p.parse(src);
+  /** @type {import('web-tree-sitter').Node[]} */
   const errs = [];
+  /**
+   * @param {import('web-tree-sitter').Node | null} n
+   */
   const w = n => {
+    if (!n) return;
     if (n.type === 'ERROR' || n.isMissing) errs.push(n);
     for (let i = 0; i < n.childCount; i++) w(n.child(i));
   };
+  if (!t) {
+    console.log('=== ' + f.split(/[\\/]/).pop() + '  errors=1');
+    continue;
+  }
   w(t.rootNode);
   console.log('=== ' + f.split(/[\\/]/).pop() + '  errors=' + errs.length);
   for (const e of errs.slice(0, 3)) {
