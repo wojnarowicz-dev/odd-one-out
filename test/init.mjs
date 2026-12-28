@@ -324,6 +324,33 @@ try {
       'a blocked destination must not crash with an uncaught stack');
     console.log('  PASS  .github as a file exits 2 without crashing');
   }
+
+  {
+    const dir = path.join(TMP, 'node-modules-only');
+    fs.mkdirSync(path.join(dir, 'node_modules', 'pkg'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'node_modules', 'pkg', 'index.js'),
+      'function hidden() {}\n', 'utf8');
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.doesNotMatch(r.stdout, /detector: js/,
+      'default-excluded node_modules sources must not enable js');
+    assert.doesNotMatch(r.stdout, /detector: deps/);
+    console.log('  PASS  default excludes skip node_modules sources');
+  }
+
+  {
+    const dir = path.join(TMP, 'node-modules-defaults-off');
+    fs.mkdirSync(path.join(dir, 'node_modules', 'pkg'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.odd-one-out.json'),
+      JSON.stringify({ excludeDefaults: false }) + '\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'node_modules', 'pkg', 'index.js'),
+      'function boot() {}\n', 'utf8');
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.stdout, /detector: js/,
+      'excludeDefaults: false must let init see sources under node_modules');
+    console.log('  PASS  excludeDefaults false reads sources under node_modules');
+  }
 } finally {
   fs.rmSync(TMP, { recursive: true, force: true });
 }

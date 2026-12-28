@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { t } from './lang.mjs';
-import { loadConfig } from './config.mjs';
+import { loadConfig, CONFIG_NAME } from './config.mjs';
 
 export const CHECKOUT_SHA = 'd23441a48e516b6c34aea4fa41551a30e30af803';
 export const SETUP_NODE_SHA = '249970729cb0ef3589644e2896645e5dc5ba9c38';
@@ -55,7 +55,7 @@ function withProjectCwd(root, fn) {
   }
 }
 
-function walk(visit, dir = '.') {
+function walk(visit, shouldSkipDir, dir = '.') {
   let entries;
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -66,10 +66,11 @@ function walk(visit, dir = '.') {
     const rel = dir === '.' ? entry.name : path.join(dir, entry.name);
     if (entry.isSymbolicLink()) continue;
     if (entry.isDirectory()) {
-      // `.git` is never a detector source. Other directories follow the same
-      // exclude rules as the detectors, including excludeDefaults: false.
-      if (entry.name === '.git') continue;
-      walk(visit, rel);
+      // Detectors still list an excluded directory once, then skip every child.
+      // Init does the same skip without descending, unless that directory
+      // carries its own config that could turn the defaults back on.
+      if (shouldSkipDir(toPosix(rel))) continue;
+      walk(visit, shouldSkipDir, rel);
       continue;
     }
     if (!entry.isFile()) continue;
@@ -99,50 +100,62 @@ function visibleTo(cfg, scanPath, file) {
 /** Read-only layout detection for the detectors this build ships. */
 export function inspectProject(root) {
   return withProjectCwd(root, () => {
-    const files = [];
-    walk((rel, name) => files.push({ rel, name }));
-
     // The Action runs each detector with a relative path from the project
     // root, so config lookup and excludes must use that same view. cwd is the
     // project during this inspect, matching CI's fallback to the checkout.
     const jsCfg = loadConfig([], '.');
     const depsRootCfg = loadConfig([], '.');
-    let js = false;
-    let jsScripts = false;
-    for (const file of files) {
-      if ((JS_HTML.test(file.name) || JS_SCRIPT.test(file.name)) && visibleTo(jsCfg, '.', file.rel)) {
-        js = true;
-      }
-      if (JS_SCRIPT.test(file.name) && visibleTo(depsRootCfg, '.', file.rel)) jsScripts = true;
-    }
-
     const javaSrc = 'src/main/java';
     const javaSrcCfg = fs.existsSync(javaSrc) ? loadConfig([], javaSrc) : null;
     const javaRootCfg = loadConfig([], '.');
-    const javaInSrc = Boolean(javaSrcCfg) && files.some(file =>
-      file.name.endsWith('.java') && visibleTo(javaSrcCfg, javaSrc, file.rel));
-    const javaAtRoot = files.some(file =>
-      file.name.endsWith('.java') && visibleTo(javaRootCfg, '.', file.rel));
+    const depsJavaSrcCfg = javaSrcCfg ? loadConfig([], javaSrc) : null;
+
+    const shouldSkipDir = (rel) => {
+      try {
+        if (fs.existsSync(path.join(rel, CONFIG_NAME))) return false;
+      } catch { /* unreadable directories are skipped by walk */ }
+      const probe = rel + '/x';
+      const cfgs = [jsCfg, depsRootCfg, javaRootCfg];
+      if (javaSrcCfg && (rel === javaSrc || rel.startsWith(javaSrc + '/'))) {
+        cfgs.push(javaSrcCfg);
+        if (depsJavaSrcCfg) cfgs.push(depsJavaSrcCfg);
+      }
+      return cfgs.every(cfg => cfg.isExcluded(probe));
+    };
+
+    let js = false;
+    let jsScripts = false;
+    let javaInSrc = false;
+    let javaAtRoot = false;
+    let depsJavaInSrc = false;
+    let depsJavaAtRoot = false;
+    const sqlDirs = new Set();
+    const sqlCfgCache = new Map();
+    const sqlCfg = (dir) => {
+      if (!sqlCfgCache.has(dir)) sqlCfgCache.set(dir, loadConfig([], dir));
+      return sqlCfgCache.get(dir);
+    };
+
+    walk((rel, name) => {
+      if ((JS_HTML.test(name) || JS_SCRIPT.test(name)) && visibleTo(jsCfg, '.', rel)) js = true;
+      if (JS_SCRIPT.test(name) && visibleTo(depsRootCfg, '.', rel)) jsScripts = true;
+      if (name.endsWith('.java')) {
+        if (javaSrcCfg && visibleTo(javaSrcCfg, javaSrc, rel)) javaInSrc = true;
+        if (visibleTo(javaRootCfg, '.', rel)) javaAtRoot = true;
+        if (depsJavaSrcCfg && visibleTo(depsJavaSrcCfg, javaSrc, rel)) depsJavaInSrc = true;
+        if (visibleTo(depsRootCfg, '.', rel)) depsJavaAtRoot = true;
+      }
+      // SQL reads only the top-level files of the directory it is given.
+      if (name.endsWith('.sql')) {
+        const dir = relDir(rel);
+        if (!sqlCfg(dir).isExcluded(rel)) sqlDirs.add(dir);
+      }
+    }, shouldSkipDir);
+
     const java = javaInSrc || javaAtRoot;
     const javaDir = javaInSrc ? javaSrc : '.';
-
-    const depsJavaCfg = javaDir === '.' ? depsRootCfg : loadConfig([], javaDir);
-    const depsJava = files.some(file =>
-      file.name.endsWith('.java') && visibleTo(depsJavaCfg, javaDir, file.rel));
+    const depsJava = javaDir === '.' ? depsJavaAtRoot : depsJavaInSrc;
     const deps = depsJava || jsScripts;
-
-    const sqlDirs = new Set();
-    const sqlDirCandidates = new Set();
-    for (const file of files) {
-      if (file.name.endsWith('.sql')) sqlDirCandidates.add(relDir(file.rel));
-    }
-    for (const dir of sqlDirCandidates) {
-      const cfg = loadConfig([], dir);
-      // SQL reads only the top-level files of the directory it is given.
-      const hit = files.some(file =>
-        file.name.endsWith('.sql') && relDir(file.rel) === dir && !cfg.isExcluded(file.rel));
-      if (hit) sqlDirs.add(dir);
-    }
 
     const sqlDir = pickSqlDir(sqlDirs);
     const detectors = [];
