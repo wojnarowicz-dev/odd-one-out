@@ -19,9 +19,9 @@
 import { t } from './lang.mjs';
 
 /**
- * @param count      occurrences actually found (frequent items, pairs, classes)
- * @param threshold  this detector's threshold
- * @returns null when the population is large enough, otherwise a ready message
+ * @param {number} count
+ * @param {number} threshold
+ * @returns {string | null}
  */
 export function notEnoughData(count, threshold) {
   if (count >= threshold) return null;
@@ -34,11 +34,10 @@ export function notEnoughData(count, threshold) {
  * code. The reader concluded "it found nothing" rather than "it does not read
  * this language".
  *
- * @param count  how many files were found
- * @param kind   what we were looking for, e.g. ".java"
- * @param root   the directory that was scanned
- * @returns null when something was found, otherwise a message listing the
- *          supported inputs
+ * @param {number} count
+ * @param {string} kind
+ * @param {string} root
+ * @returns {string | null}
  */
 export function noSourcesIn(count, kind, root) {
   if (count > 0) return null;

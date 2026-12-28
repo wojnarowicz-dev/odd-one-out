@@ -20,9 +20,23 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { t } from './lang.mjs';
 import { valueOf, hasFlag } from './args.mjs';
+import { errorCode, errorMessage, isRecord } from './errors.mjs';
+
+/**
+ * @typedef {import('./types.mjs').Finding} Finding
+ * @typedef {import('./types.mjs').Snapshot} Snapshot
+ * @typedef {import('./types.mjs').SnapshotPayload} SnapshotPayload
+ * @typedef {import('./types.mjs').SnapshotDiff} SnapshotDiff
+ * @typedef {import('./types.mjs').PrepareResult} PrepareResult
+ * @typedef {import('./types.mjs').LoadedConfig} LoadedConfig
+ */
 
 export const SNAPSHOT_VERSION = 1;
 
+/**
+ * @param {{ detector?: string, rule?: string, file?: string, anchor?: string }} f
+ * @returns {string}
+ */
 export function fingerprint(f) {
   const key = [f.detector, f.rule, f.file, f.anchor].join(String.fromCharCode(0));
   return crypto.createHash('sha1').update(key).digest('hex').slice(0, 12);
@@ -31,12 +45,20 @@ export function fingerprint(f) {
 // The snapshot file path is not a threshold. If it stayed in `args`, every run
 // written to a different file would look like a run with different settings and
 // the diff would warn about it on EVERY comparison.
+/**
+ * @param {string[] | undefined} args
+ * @returns {string[]}
+ */
 function stripSnapshotFlags(args) {
+  /** @type {string[]} */
   const out = [];
-  for (let i = 0; i < (args || []).length; i++) {
-    if (args[i] === '--json' || args[i] === '--format' || args[i] === '--sarif') { i++; continue; }
-    if (args[i] === '--quiet' || args[i] === '-q') continue;
-    out.push(args[i]);
+  const list = args || [];
+  for (let i = 0; i < list.length; i++) {
+    const token = list[i];
+    if (token === undefined) continue;
+    if (token === '--json' || token === '--format' || token === '--sarif') { i++; continue; }
+    if (token === '--quiet' || token === '-q') continue;
+    out.push(token);
   }
   return out;
 }
@@ -50,7 +72,12 @@ function stripSnapshotFlags(args) {
 // (`~2`, `~3`). This is not a perfect identifier — inserting a new matching
 // site BEFORE an existing one shifts the numbering and shows up as NEW + GONE.
 // That, however, is rare, whereas line numbers shift on every edit of a file.
+/**
+ * @param {SnapshotPayload} payload
+ * @returns {Snapshot}
+ */
 export function buildSnapshot({ detector, root, args, counts, findings, cfg }) {
+  /** @type {Map<string, number>} */
   const seen = new Map();
   let withIds = findings.map(f => {
     const base = { detector, ...f };
@@ -70,7 +97,9 @@ export function buildSnapshot({ detector, root, args, counts, findings, cfg }) {
   // the wrong thing is being muted: the decision is about the SITE, not the
   // rule. `unitId` is computed the same way as `id` (no line number, with an
   // ordinal discriminator), so it is just as stable between runs.
+  /** @type {Map<string, number>} */
   const unitSeen = new Map();
+  /** @type {Map<string, string>} */
   const unitIds = new Map();
   for (const f of withIds) {
     const ukey = [detector, f.file, (f.meta && f.meta.unit) || f.anchor].join('|');
@@ -80,7 +109,8 @@ export function buildSnapshot({ detector, root, args, counts, findings, cfg }) {
       unitSeen.set(base, n);
       unitIds.set(ukey, n === 1 ? base : base + '~' + n);
     }
-    f.unitId = unitIds.get(ukey);
+    const unitId = unitIds.get(ukey);
+    if (unitId) f.unitId = unitId;
   }
 
   let mutedCount = 0;
@@ -123,6 +153,11 @@ export function buildSnapshot({ detector, root, args, counts, findings, cfg }) {
 // removing a NUL byte once silently changed every finding id. Verified after
 // the change by comparing whole snapshot files byte for byte, not just their
 // fingerprints.
+/**
+ * @param {string} file
+ * @param {Snapshot} snap
+ * @returns {string | null}
+ */
 export function writeSnapshot(file, snap) {
   const target = path.resolve(file);
   const dir = path.dirname(target);
@@ -132,8 +167,7 @@ export function writeSnapshot(file, snap) {
     // Checked before writing anything: renaming ONTO a directory fails with a
     // platform-dependent code, and the hint below has to stay accurate.
     if (fs.existsSync(target) && fs.statSync(target).isDirectory()) {
-      const e = new Error('cannot write over a directory');
-      e.code = 'EISDIR';
+      const e = Object.assign(new Error('cannot write over a directory'), { code: 'EISDIR' });
       throw e;
     }
     fs.writeFileSync(tmp, JSON.stringify(snap, null, 2) + '\n');
@@ -141,8 +175,8 @@ export function writeSnapshot(file, snap) {
   } catch (e) {
     try { fs.rmSync(tmp, { force: true }); } catch { /* nothing else to do */ }
     console.error('');
-    console.error(t('snapshotWriteFailed', file, e.code || e.message));
-    if (e.code === 'EISDIR') console.error(t('snapshotWriteHintDir'));
+    console.error(t('snapshotWriteFailed', file, errorCode(e) || errorMessage(e)));
+    if (errorCode(e) === 'EISDIR') console.error(t('snapshotWriteHintDir'));
     // NOT process.exit(2). By this point the tree-sitter wasm module is loaded
     // and holds async handles; exiting from under them aborts the process on
     // Windows with "Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)",
@@ -157,25 +191,96 @@ export function writeSnapshot(file, snap) {
   return file;
 }
 
+/**
+ * @param {unknown} value
+ * @returns {Finding}
+ */
+function readFinding(value) {
+  if (!isRecord(value)) throw new Error('finding is not an object');
+  if (typeof value.rule !== 'string' || typeof value.file !== 'string' ||
+      typeof value.anchor !== 'string' || typeof value.label !== 'string') {
+    throw new Error('finding is missing rule, file, anchor, or label');
+  }
+  /** @type {Finding} */
+  const finding = {
+    rule: value.rule,
+    file: value.file,
+    anchor: value.anchor,
+    label: value.label,
+  };
+  if (typeof value.id === 'string') finding.id = value.id;
+  if (typeof value.unitId === 'string') finding.unitId = value.unitId;
+  if (typeof value.detector === 'string') finding.detector = value.detector;
+  if (typeof value.line === 'number') finding.line = value.line;
+  if (isRecord(value.meta)) finding.meta = value.meta;
+  return finding;
+}
+
+/**
+ * @param {unknown} value
+ * @returns {Snapshot}
+ */
+function readSnapshotValue(value) {
+  if (!isRecord(value)) throw new Error('snapshot is not an object');
+  if (value.version !== SNAPSHOT_VERSION)
+    throw new Error(t('snapshotBadVersion', value.version, SNAPSHOT_VERSION));
+  if (typeof value.detector !== 'string' || typeof value.root !== 'string' ||
+      typeof value.createdAt !== 'string' || !Array.isArray(value.findings)) {
+    throw new Error('snapshot is missing detector, root, createdAt, or findings');
+  }
+  const args = Array.isArray(value.args) ? value.args.filter(a => typeof a === 'string') : [];
+  const counts = isRecord(value.counts) ? value.counts : {};
+  /** @type {Snapshot} */
+  const snap = {
+    version: SNAPSHOT_VERSION,
+    detector: value.detector,
+    root: value.root,
+    args,
+    createdAt: value.createdAt,
+    counts,
+    findings: value.findings.map(readFinding),
+  };
+  if (typeof value.tool === 'string') snap.tool = value.tool;
+  if (typeof value.mutedCount === 'number') snap.mutedCount = value.mutedCount;
+  return snap;
+}
+
+/**
+ * @param {string} file
+ * @returns {Snapshot}
+ */
 export function readSnapshot(file) {
-  const s = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (s.version !== SNAPSHOT_VERSION)
-    throw new Error(t('snapshotBadVersion', s.version, SNAPSHOT_VERSION));
-  return s;
+  /** @type {unknown} */
+  const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+  return readSnapshotValue(parsed);
 }
 
 // What counts as a CHANGE at the same fingerprint: strength of evidence or
 // state. A shifted line number alone is not a change.
+/** @type {Array<keyof import('./types.mjs').FindingMeta>} */
 const CHANGED_FIELDS = ['kind', 'sup', 'supA', 'conf', 'viol', 'via', 'odd'];
 
+/**
+ * @param {Snapshot | null | undefined} oldSnap
+ * @param {Snapshot} newSnap
+ * @returns {SnapshotDiff}
+ */
 export function diffSnapshots(oldSnap, newSnap) {
   const before = new Map((oldSnap ? oldSnap.findings : []).map(f => [f.id, f]));
   const after = new Map(newSnap.findings.map(f => [f.id, f]));
 
-  const added = [], gone = [], changed = [], unchanged = [];
+  /** @type {Finding[]} */
+  const added = [];
+  /** @type {Finding[]} */
+  const gone = [];
+  /** @type {Finding[]} */
+  const changed = [];
+  /** @type {Finding[]} */
+  const unchanged = [];
   for (const [id, f] of after) {
     const b = before.get(id);
     if (!b) { added.push(f); continue; }
+    /** @type {string[]} */
     const zmiany = [];
     for (const k of CHANGED_FIELDS) {
       const ov = b.meta ? b.meta[k] : undefined;
@@ -194,8 +299,15 @@ export function diffSnapshots(oldSnap, newSnap) {
   return { added, gone, changed, unchanged };
 }
 
+/**
+ * @param {Snapshot | null | undefined} oldSnap
+ * @param {Snapshot} newSnap
+ * @param {{ showUnchanged?: boolean }} [opts]
+ * @returns {SnapshotDiff}
+ */
 export function printDiff(oldSnap, newSnap, { showUnchanged = false } = {}) {
   const d = diffSnapshots(oldSnap, newSnap);
+  /** @param {Snapshot | null | undefined} s */
   const when = s => (s ? new Date(s.createdAt).toISOString().replace('T', ' ').slice(0, 19) : '—');
 
   console.log(t('diffTitle'));
@@ -209,6 +321,7 @@ export function printDiff(oldSnap, newSnap, { showUnchanged = false } = {}) {
   console.log(t('diffCounts', d.added.length, d.gone.length, d.changed.length, d.unchanged.length));
   console.log('');
 
+  /** @param {Finding} f */
   const line = f => '   ' + f.file + (f.line ? ':' + f.line : '') + '   ' + f.label;
 
   if (d.added.length) {
@@ -226,7 +339,7 @@ export function printDiff(oldSnap, newSnap, { showUnchanged = false } = {}) {
     console.log(t('diffSecChanged'));
     for (const f of d.changed) {
       console.log(line(f));
-      console.log('      ' + f.zmiany.join(', '));
+      console.log('      ' + (f.zmiany || []).join(', '));
     }
     console.log('');
   }
@@ -257,11 +370,19 @@ export function printDiff(oldSnap, newSnap, { showUnchanged = false } = {}) {
 // "1 if there are new findings, else 0", and that assignment ran after a
 // failed --json write had already set 2 — the run reported the problem and
 // then exited 1, which reads as an ordinary result. 2 wins once it is set.
+/**
+ * @param {number} code
+ */
 export function resultExit(code) {
   if (process.exitCode === 2) return;
   process.exitCode = code;
 }
 
+/**
+ * @param {string[]} argv
+ * @param {SnapshotPayload} payload
+ * @returns {PrepareResult}
+ */
 export function prepare(argv, payload) {
   const cfg = payload.cfg;
   const file = valueOf(argv, 'json');
@@ -270,6 +391,7 @@ export function prepare(argv, payload) {
   const snap = buildSnapshot(payload);
 
   // comment mutes — applied after building, because only here do we know the file and line
+  /** @type {Finding[]} */
   const mutedByCommentList = [];
   if (cfg && cfg.mutedByComment) {
     snap.findings = snap.findings.filter(f => {
@@ -296,7 +418,7 @@ export function prepare(argv, payload) {
     } catch (e) {
       previous = null;
       console.error('');
-      console.error(t('snapshotUnreadable', file, e.code || e.message));
+      console.error(t('snapshotUnreadable', file, errorCode(e) || errorMessage(e)));
       console.error(t('snapshotUnreadableHint'));
     }
   }
@@ -315,6 +437,9 @@ export function prepare(argv, payload) {
 }
 
 /** One header about mutes and the diff — the same in every detector. */
+/**
+ * @param {PrepareResult} w
+ */
 export function diffHeader(w) {
   if (w.mutedByCommentList.length) {
     console.log(t('mutedByComment', w.mutedByCommentList.length));
@@ -330,6 +455,11 @@ export function diffHeader(w) {
 }
 
 // Shared handling of --json <file> for the detectors.
+/**
+ * @param {string[]} argv
+ * @param {SnapshotPayload} payload
+ * @returns {Snapshot | null}
+ */
 export function maybeWriteSnapshot(argv, payload) {
   if (!hasFlag(argv, 'json')) return null;
   const file = valueOf(argv, 'json');

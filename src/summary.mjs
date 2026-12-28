@@ -28,9 +28,19 @@
 // passes the number; until then the zero is honest and this comment is why.
 
 /**
- * @param parts every number named by the detector that owns it. Anything not
- *              passed is zero, and a zero here means "this detector does not
- *              count that", not "it counted and found none".
+ * @typedef {import('./types.mjs').ScanSummary} ScanSummary
+ */
+
+/**
+ * @param {{
+ *   actionable?: number,
+ *   explained?: number,
+ *   notApplicable?: number,
+ *   parseErrors?: number,
+ *   unreadable?: number,
+ *   nothingRead?: boolean,
+ * }} [parts]
+ * @returns {ScanSummary}
  */
 export function summaryOf({
   actionable = 0,
@@ -74,6 +84,11 @@ export function summaryOf({
  * was actionable. A run that did report something looked at something, and its
  * answer stands; the part it could not read is still counted in the field,
  * where a build that cares can test it on purpose.
+ */
+/**
+ * @param {ScanSummary} summary
+ * @param {{ newActionable: number, failOnState?: boolean }} opts
+ * @returns {0 | 1 | 2}
  */
 export function exitCodeFor(summary, { newActionable, failOnState = false }) {
   if (summary.unreachableIs.couldNotBeRead > 0 && summary.actionable === 0) return 2;

@@ -12,7 +12,7 @@
 // project class that calls an external operation T.m is a "wrapper" of T.m.
 // Whoever calls that method goes through the layer. Whoever calls T.m directly
 // deviates.
-import { javaParser } from './parser.mjs';
+import { javaParser, childrenOf } from './parser.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { t } from './lang.mjs';
@@ -22,10 +22,11 @@ import { summaryOf, exitCodeFor } from './summary.mjs';
 
 const argv = process.argv.slice(2);
 const ROOT = argv[0];
+if (!ROOT) process.exit(2);
 const flag = makeFlag(argv);
-const MINVIA = +flag('minvia', 5);   // how many classes must go through the layer for it to be a convention
-const MAXODD = +flag('maxodd', 3);   // how many outliers we still report (more = this is not a divergence)
-const TOP = +flag('top', 10);
+const MINVIA = Number(flag('minvia', 5) ?? 5);   // how many classes must go through the layer for it to be a convention
+const MAXODD = Number(flag('maxodd', 3) ?? 3);   // how many outliers we still report (more = this is not a divergence)
+const TOP = Number(flag('top', 10) ?? 10);
 
 const { loadConfig } = await import('./config.mjs');
 const cfg = loadConfig(argv, ROOT);
@@ -41,6 +42,11 @@ const cfg = loadConfig(argv, ROOT);
 // So the JS adapter reduces one to the other: a name imported from a module is
 // given a synthetic "type" (#name) pointing at the source module. From that
 // point on the rest of the detector does not know which language it is in.
+/**
+ * @param {string} dir
+ * @param {{ java: string[], js: string[] }} [acc]
+ * @returns {{ java: string[], js: string[] }}
+ */
 function collectSources(dir, acc = { java: [], js: [] }) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
@@ -83,6 +89,34 @@ if (sources.js.length) {
   parserJs.setLanguage(await Language.load(req.resolve('tree-sitter-typescript/tree-sitter-typescript.wasm')));
 }
 
+/**
+ * @typedef {object} DepCall
+ * @property {string} type
+ * @property {string} method
+ * @property {number} line
+ * @property {string} text
+ *
+ * @typedef {object} DepMethod
+ * @property {string} name
+ * @property {boolean} isPublic
+ * @property {string} sig
+ * @property {number} line
+ * @property {DepCall[]} calls
+ *
+ * @typedef {object} DepClass
+ * @property {string} fqn
+ * @property {string} simple
+ * @property {string} pkg
+ * @property {string} file
+ * @property {string} src
+ * @property {Map<string, string>} imports
+ * @property {string[]} starPkgs
+ * @property {DepMethod[]} methods
+ * @property {DepCall[]} calls
+ * @property {Map<string, string>} [targets]
+ */
+
+/** @type {Map<string, DepClass>} */
 const classes = new Map();
 
 for (const file of sources.java) {
@@ -90,11 +124,19 @@ for (const file of sources.java) {
   const tree = parser.parse(src);
 
   let pkg = '';
+  /** @type {Map<string, string>} */
   const imports = new Map();
+  /** @type {string[]} */
   const starPkgs = [];
+  /** @type {DepMethod[]} */
   const methods = [];        // {name, isPublic, sig, line, calls:[{type,method,line,text}]}
+  /** @type {DepCall[]} */
   const calls = [];          // every static Type.method call in the file
 
+  /**
+   * @param {import('web-tree-sitter').Node} node
+   * @param {DepCall[]} sink
+   */
   const collectCalls = (node, sink) => {
     if (node.type === 'method_invocation') {
       const obj = node.childForFieldName('object');
@@ -107,9 +149,12 @@ for (const file of sources.java) {
         });
       }
     }
-    for (let i = 0; i < node.childCount; i++) collectCalls(node.child(i), sink);
+    for (const child of childrenOf(node)) collectCalls(child, sink);
   };
 
+  /**
+   * @param {import('web-tree-sitter').Node} node
+   */
   const walk = (node) => {
     if (node.type === 'package_declaration') {
       pkg = node.text.replace(/^package\s+/, '').replace(/;\s*$/, '').trim();
@@ -120,14 +165,17 @@ for (const file of sources.java) {
       else {
         const parts = t.split('.');
         const isStatic = /^import\s+static/.test(raw);
-        const idx = isStatic && /^[a-z]/.test(parts[parts.length - 1]) ? parts.length - 2 : parts.length - 1;
-        if (idx >= 0) imports.set(parts[idx], parts.slice(0, idx + 1).join('.'));
+        const last = parts[parts.length - 1];
+        const idx = isStatic && last !== undefined && /^[a-z]/.test(last) ? parts.length - 2 : parts.length - 1;
+        const imported = parts[idx];
+        if (idx >= 0 && imported !== undefined) imports.set(imported, parts.slice(0, idx + 1).join('.'));
       }
     } else if (node.type === 'method_declaration') {
       const nm = node.childForFieldName('name');
       const body = node.childForFieldName('body');
       const header = src.slice(node.startIndex, body ? body.startIndex : node.endIndex)
         .replace(/\s+/g, ' ').trim();
+      /** @type {DepCall[]} */
       const inner = [];
       if (body) collectCalls(body, inner);
       methods.push({
@@ -138,10 +186,12 @@ for (const file of sources.java) {
         calls: inner,
       });
     }
-    for (let i = 0; i < node.childCount; i++) walk(node.child(i));
+    for (const child of childrenOf(node)) walk(child);
   };
-  walk(tree.rootNode);
-  collectCalls(tree.rootNode, calls);
+  const javaTree = tree;
+  if (!javaTree) continue;
+  walk(javaTree.rootNode);
+  collectCalls(javaTree.rootNode, calls);
 
   const simple = path.basename(file, '.java');
   const fqn = pkg ? pkg + '.' + simple : simple;
@@ -151,26 +201,45 @@ for (const file of sources.java) {
 // ---- JavaScript / TypeScript adapter ----
 for (const file of sources.js) {
   const src = readSource(file);
+  if (!parserJs) continue;
   const tree = parserJs.parse(src);
+  if (!tree) continue;
 
   const relPath = path.relative(ROOT, file).replace(/\\/g, '/');
+  /** @type {Map<string, string>} */
   const targets = new Map();     // "#localName" -> module id (project) or specifier (external)
+  /** @type {Map<string, string>} */
   const exportedName = new Map();     // localName -> exported name (when aliased)
+  /** @type {DepMethod[]} */
   const methods = [];
+  /** @type {DepCall[]} */
   const calls = [];
 
   // a project module is recognised by a relative specifier; the rest is external
+  /**
+   * @param {string} spec
+   * @returns {string}
+   */
   const importTarget = (spec) => {
     if (!spec.startsWith('.')) return spec;                       // 'node:fs', 'web-tree-sitter'
     const abs = path.resolve(path.dirname(file), spec);
     return path.relative(ROOT, abs).replace(/\\/g, '/');
   };
 
+  /**
+   * @param {string} localName
+   * @param {string | null} exported
+   * @param {string} spec
+   */
   const recordImport = (localName, exported, spec) => {
     targets.set('#' + localName, importTarget(spec));
     exportedName.set(localName, exported || localName);
   };
 
+  /**
+   * @param {import('web-tree-sitter').Node} node
+   * @param {DepCall[]} sink
+   */
   const collectJsCalls = (node, sink) => {
     if (node.type === 'call_expression') {
       const f = node.childForFieldName('function');
@@ -192,15 +261,21 @@ for (const file of sources.js) {
           });
       }
     }
-    for (let i = 0; i < node.childCount; i++) collectJsCalls(node.child(i), sink);
+    for (const child of childrenOf(node)) collectJsCalls(child, sink);
   };
 
   // 1. imports — static and dynamic (`const { x } = await import('...')`)
+  /**
+   * @param {import('web-tree-sitter').Node} node
+   */
   const collectImports = (node) => {
     if (node.type === 'import_statement') {
       const sourceNode = node.childForFieldName('source');
       const spec = sourceNode ? sourceNode.text.slice(1, -1) : null;
       if (spec) {
+        /**
+         * @param {import('web-tree-sitter').Node} n
+         */
         const wIdent = (n) => {
           if (n.type === 'import_specifier') {
             const nm = n.childForFieldName('name');
@@ -210,7 +285,7 @@ for (const file of sources.js) {
             const nm = n.type === 'identifier' ? n : n.child(n.childCount - 1);
             if (nm && n.parent && n.parent.type !== 'import_specifier') recordImport(nm.text, null, spec);
           }
-          for (let i = 0; i < n.childCount; i++) wIdent(n.child(i));
+          for (const child of childrenOf(n)) wIdent(child);
         };
         wIdent(node);
       }
@@ -220,10 +295,9 @@ for (const file of sources.js) {
       const val = node.childForFieldName('value');
       const text = val ? val.text : '';
       const m = text.match(/import\s*\(\s*['"]([^'"]+)['"]\s*\)/);
-      if (m && nm) {
+      if (m && m[1] && nm) {
         if (nm.type === 'object_pattern') {
-          for (let i = 0; i < nm.childCount; i++) {
-            const p = nm.child(i);
+          for (const p of childrenOf(nm)) {
             if (p.type === 'shorthand_property_identifier_pattern') recordImport(p.text, p.text, m[1]);
             else if (p.type === 'pair_pattern') {
               const k = p.childForFieldName('key');
@@ -234,16 +308,20 @@ for (const file of sources.js) {
         } else if (nm.type === 'identifier') recordImport(nm.text, null, m[1]);
       }
     }
-    for (let i = 0; i < node.childCount; i++) collectImports(node.child(i));
+    for (const child of childrenOf(node)) collectImports(child);
   };
   collectImports(tree.rootNode);
 
   // 2. public methods of the module = exported functions
+  /**
+   * @param {import('web-tree-sitter').Node} node
+   */
   const collectFunctions = (node) => {
     if (node.type === 'function_declaration') {
       const nm = node.childForFieldName('name');
       const body = node.childForFieldName('body');
       const exported = node.parent && node.parent.type === 'export_statement';
+      /** @type {DepCall[]} */
       const inner = [];
       if (body) collectJsCalls(body, inner);
       if (nm) methods.push({
@@ -254,7 +332,7 @@ for (const file of sources.js) {
         calls: inner,
       });
     }
-    for (let i = 0; i < node.childCount; i++) collectFunctions(node.child(i));
+    for (const child of childrenOf(node)) collectFunctions(child);
   };
   collectFunctions(tree.rootNode);
   collectJsCalls(tree.rootNode, calls);
@@ -265,10 +343,16 @@ for (const file of sources.js) {
   });
 }
 
+/** @param {string} f */
 const isProject = f => classes.has(f);
+/**
+ * @param {DepClass} c
+ * @param {string} name
+ * @returns {string | null}
+ */
 function resolve(c, name) {
-  if (c.targets && c.targets.has(name)) return c.targets.get(name);   // JS: #name -> module
-  if (c.imports.has(name)) return c.imports.get(name);
+  if (c.targets && c.targets.has(name)) return c.targets.get(name) ?? null;   // JS: #name -> module
+  if (c.imports.has(name)) return c.imports.get(name) ?? null;
   const same = c.pkg + '.' + name;
   if (classes.has(same)) return same;
   for (const sp of c.starPkgs) if (classes.has(sp + '.' + name)) return sp + '.' + name;
@@ -276,8 +360,10 @@ function resolve(c, name) {
 }
 
 // ---- 1. who calls which external operation directly ----
+/** @type {Map<string, Map<string, Array<{ line: number, text: string, file: string }>>>} */
 const extCallers = new Map();   // "T#m" -> Map(fqn -> [{line,text,file}])
 // ---- 2. who calls which method of a project class ----
+/** @type {Map<string, Set<string>>} */
 const projCallers = new Map();  // "Fqn#m" -> Set(fqn)
 
 for (const c of classes.values()) {
@@ -286,13 +372,16 @@ for (const c of classes.values()) {
     if (!target) continue;
     if (isProject(target)) {
       const k = target + '#' + call.method;
-      if (!projCallers.has(k)) projCallers.set(k, new Set());
-      projCallers.get(k).add(c.fqn);
+      const callers = projCallers.get(k) ?? new Set();
+      callers.add(c.fqn);
+      projCallers.set(k, callers);
     } else {
       const k = target + '#' + call.method;
-      if (!extCallers.has(k)) extCallers.set(k, new Map());
-      if (!extCallers.get(k).has(c.fqn)) extCallers.get(k).set(c.fqn, []);
-      extCallers.get(k).get(c.fqn).push({ line: call.line, text: call.text, file: c.file });
+      const byClass = extCallers.get(k) ?? new Map();
+      const hits = byClass.get(c.fqn) ?? [];
+      hits.push({ line: call.line, text: call.text, file: c.file });
+      byClass.set(c.fqn, hits);
+      extCallers.set(k, byClass);
     }
   }
 }
@@ -352,6 +441,15 @@ const MAX_OTHER_OPS = 6; // how many other external operations a method may call
 const WRAPPER_MODE = String(flag('wrapper', 'name'));
 const MAX_SINGLE_MODULE_OPS = 3;
 
+/**
+ * @typedef {object} DepWrapper
+ * @property {string} facade
+ * @property {string} method
+ * @property {string} sig
+ * @property {number} line
+ */
+
+/** @type {Map<string, DepWrapper[]>} */
 const wrappers = new Map();     // "T#m" -> [{facade, method, sig, line}]
 for (const c of classes.values()) {
   for (const m of c.methods) {
@@ -378,26 +476,45 @@ for (const c of classes.values()) {
       if (!ok) continue;
       if (distinctOps.size > MAX_OTHER_OPS) continue;
       const k = target + '#' + call.method;
-      if (!wrappers.has(k)) wrappers.set(k, []);
-      if (!wrappers.get(k).some(w => w.facade === c.fqn && w.method === m.name))
-        wrappers.get(k).push({ facade: c.fqn, method: m.name, sig: m.sig, line: m.line });
+      const list = wrappers.get(k) ?? [];
+      if (!list.some(w => w.facade === c.fqn && w.method === m.name))
+        list.push({ facade: c.fqn, method: m.name, sig: m.sig, line: m.line });
+      wrappers.set(k, list);
     }
   }
 }
 
 // ---- 4. divergences ----
+/** @param {string} f */
 const rel = f => path.relative(ROOT, f).replace(/\\/g, '/');
+/** @param {string} f */
 const short = f => f.replace(/^com\.example\.main\.app\./, '');
 
+/**
+ * @typedef {object} DepFinding
+ * @property {string} kind
+ * @property {string} op
+ * @property {string} facade
+ * @property {DepWrapper[]} methods
+ * @property {string[]} via
+ * @property {string[]} odd
+ * @property {Array<{ fqn: string, hits: Array<{ line: number, text: string, file: string }> | undefined }>} sites
+ * @property {number} score
+ */
+
+/** @type {DepFinding[]} */
 const findings = [];
 for (const [op, wraps] of wrappers) {
+  /** @type {Map<string, DepWrapper[]>} */
   const byFacade = new Map();
   for (const w of wraps) {
-    if (!byFacade.has(w.facade)) byFacade.set(w.facade, []);
-    byFacade.get(w.facade).push(w);
+    const list = byFacade.get(w.facade) ?? [];
+    list.push(w);
+    byFacade.set(w.facade, list);
   }
   for (const [facade, ms] of byFacade) {
     // who goes through the layer = calls any of the wrapping methods
+    /** @type {Set<string>} */
     const via = new Set();
     for (const m of ms)
       for (const u of (projCallers.get(facade + '#' + m.method) || []))
@@ -412,6 +529,7 @@ for (const [op, wraps] of wrappers) {
     //   DIVERGENCE — the layer is the convention, a few sites bypass it
     //   MIGRATION  — both routes are common; there is nothing to call a deviation
     //   TOO_LITTLE — the layer has too few users to claim anything
+    /** @type {string} */
     let kind;
     if (via.size >= MINVIA && odd.length <= MAXODD) kind = 'DIVERGENCE';
     else if (via.size >= 2 && odd.length > MAXODD) kind = 'MIGRATION';
@@ -449,17 +567,27 @@ findings.sort((a, b) => b.score - a.score);
 // says how many there are in total — the reader needs to see that the other
 // three were already there yesterday.
 const { prepare, diffHeader, resultExit, buildSnapshot } = await import('./snapshot.mjs');
+/**
+ * @param {DepFinding} f
+ * @returns {import('./types.mjs').Finding[]}
+ */
 const rowsOf = (f) => {
   const [extType, extMethod] = f.op.split('#');
-  return f.odd.map(o => ({
+  return f.odd.flatMap(o => {
+    const cls = classes.get(o);
+    if (!cls || extType === undefined || extMethod === undefined) return [];
+    const site = f.sites.find(s => s.fqn === o);
+    const hit = site && site.hits ? site.hits[0] : undefined;
+    return [{
     rule: extType + '.' + extMethod,
-    file: rel(classes.get(o).file),
+    file: rel(cls.file),
     anchor: short(f.facade),
-    line: (f.sites.find(s => s.fqn === o) || { hits: [{}] }).hits[0].line || 0,
+    line: hit && hit.line ? hit.line : 0,
     label: f.kind + ' — ' + extType.split('.').pop() + '.' + extMethod +
       ' called directly instead of through ' + short(f.facade),
     meta: { kind: f.kind, via: f.via.length, odd: f.odd.length },
-  }));
+  }];
+  });
 };
 // ONLY A DIVERGENCE IS A DEVIATION. The other two kinds are printed as states
 // in which there is nothing to report, and they used to be saved, counted and
@@ -480,6 +608,7 @@ const visible = new Set(w.toShow.map(f => f.rule + '|' + f.file + '|' + f.line))
 // used to hide those layers; skipping the check would print them again.
 // IDs are assigned over every row, the same list the snapshot used to hold,
 // so a mute saved against an earlier run still matches.
+/** @type {Set<string>} */
 const unmutedState = new Set();
 {
   // IDs first, mutes second: prepare() already counted divergence mutes, and
@@ -501,7 +630,7 @@ const unmutedState = new Set();
       abs = path.resolve(ROOT, row.file);
       if (!fs.existsSync(abs)) abs = fs.existsSync(row.file) ? row.file : null;
     } catch { abs = null; }
-    const reason = cfg && cfg.mutedByComment && abs ? cfg.mutedByComment(abs, row.line) : null;
+    const reason = cfg && abs ? cfg.mutedByComment(abs, row.line) : null;
     if (reason) {
       w.mutedByCommentList.push({ ...row, reason });
       continue;
@@ -521,6 +650,7 @@ console.log(t('depsTitle'));
 console.log(t('root') + ROOT);
 console.log(t('depsStats', classes.size, extCallers.size, wrappers.size));
 console.log(t('depsThresholds', MINVIA, MAXODD));
+/** @param {string} k */
 const nOf = k => findings.filter(f => f.kind === k).length;
 console.log(t('depsCounts', nOf('DIVERGENCE'), nOf('MIGRATION'), nOf('TOO_LITTLE')));
 if (nOf('DIVERGENCE') === 0) {
@@ -539,8 +669,10 @@ console.log('');
 
 toPrint.slice(0, TOP).forEach((f, i) => {
   const [extType, extMethod] = f.op.split('#');
-  const facadeSimple = classes.get(f.facade).simple;
+  const facadeClass = classes.get(f.facade);
   const best = f.methods[0];
+  if (!facadeClass || !best || extType === undefined || extMethod === undefined) return;
+  const facadeSimple = facadeClass.simple;
 
   console.log(t('depsHead', i + 1, f.kind, extType.split('.').pop() + '.' + extMethod, f.via.length, short(f.facade), f.odd.length));
   if (f.kind === 'TOO_LITTLE') {
@@ -556,37 +688,42 @@ toPrint.slice(0, TOP).forEach((f, i) => {
   console.log(t('secInconsistent'));
   console.log(t('depsBody', extType, extMethod, f.odd.length, f.via.length, facadeSimple));
   for (const s of f.sites)
-    for (const h of s.hits.slice(0, 2))
+    for (const h of (s.hits || []).slice(0, 2))
       console.log('       ' + rel(h.file) + ':' + h.line + '   ' + h.text);
   console.log('');
   console.log(t('secElsewhere'));
   const exampleUser = f.via[0];
-  const eu = classes.get(exampleUser);
+  const eu = exampleUser === undefined ? undefined : classes.get(exampleUser);
   let exLine = 0, exText = '';
   // Java: the receiver is a class name (SafeIo.writeString).
   // JS: the receiver is a synthetic "#name" from an import, so we compare via
   // resolve — otherwise the example comes out with line number 0.
-  for (const c of eu.calls) {
-    const celWywolania = resolve(eu, c.type);
-    if ((c.type === facadeSimple || celWywolania === f.facade) &&
-        f.methods.some(m => m.method === c.method)) {
-      exLine = c.line; exText = c.text; break;
+  if (eu) {
+    for (const c of eu.calls) {
+      const celWywolania = resolve(eu, c.type);
+      if ((c.type === facadeSimple || celWywolania === f.facade) &&
+          f.methods.some(m => m.method === c.method)) {
+        exLine = c.line; exText = c.text; break;
+      }
     }
+    console.log('     ' + rel(eu.file) + ':' + exLine + '   ' + exText);
   }
-  console.log('     ' + rel(eu.file) + ':' + exLine + '   ' + exText);
-  console.log(t('depsLayer', rel(classes.get(f.facade).file), best.line));
+  console.log(t('depsLayer', rel(facadeClass.file), best.line));
   console.log('       ' + best.sig);
   console.log('');
   console.log(t('secFix'));
-  const site = f.sites[0].hits[0];
+  const firstSite = f.sites[0];
+  const site = firstSite && firstSite.hits ? firstSite.hits[0] : undefined;
+  if (!site || !firstSite) return;
   const argsMatch = site.text.match(/\(([\s\S]*)\)\s*$/);
-  const args = argsMatch ? argsMatch[1] : '...';
+  const args = argsMatch && argsMatch[1] !== undefined ? argsMatch[1] : '...';
   console.log('     // ' + rel(site.file) + ':' + site.line);
   console.log('     - ' + site.text);
   console.log('     + ' + facadeSimple + '.' + best.method + '(' + args + ');');
   console.log(t('depsCheckReturn', best.sig));
-  if (!classes.get(f.sites[0].fqn).imports.has(facadeSimple) &&
-      classes.get(f.sites[0].fqn).pkg !== classes.get(f.facade).pkg)
+  const oddClass = classes.get(firstSite.fqn);
+  if (oddClass && !oddClass.imports.has(facadeSimple) &&
+      oddClass.pkg !== facadeClass.pkg)
     console.log(t('depsAddImport', f.facade));
   console.log('');
 });

@@ -7,6 +7,15 @@
 // whether to run the tool a second time.
 import { t } from '../src/lang.mjs';
 
+/**
+ * @typedef {import('../src/types.mjs').CommandSpec} CommandSpec
+ */
+
+/**
+ * @param {Record<string, CommandSpec>} COMMANDS
+ * @param {number} [code]
+ * @returns {never}
+ */
 export function help(COMMANDS, code = 0) {
   const w = code === 0 ? console.log : console.error;
 

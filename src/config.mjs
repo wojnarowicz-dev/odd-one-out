@@ -19,6 +19,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { t } from './lang.mjs';
 import { valueOf } from './args.mjs';
+import { errorMessage, isRecord } from './errors.mjs';
+
+/**
+ * @typedef {import('./types.mjs').LoadedConfig} LoadedConfig
+ */
+
+/**
+ * @typedef {object} ConfigFile
+ * @property {boolean} [excludeDefaults]
+ * @property {string[]} [exclude]
+ * @property {Array<string | { id?: string, reason?: string }>} [mute]
+ */
 
 export const DEFAULT_EXCLUDE = [
   '**/build/**', '**/target/**', '**/out/**', '**/dist/**',
@@ -33,10 +45,15 @@ export const CONFIG_NAME = '.odd-one-out.json';
 // Deliberately no library — this is a dozen lines, and every dependency in a
 // tool meant to survive `npm i -g` has a cost.
 const META = '.+^${}()|[]\\';
+/**
+ * @param {string} pattern
+ * @returns {RegExp}
+ */
 function toRegExp(pattern) {
   let out = '';
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i];
+    if (c === undefined) continue;
     if (c === '*') {
       if (pattern[i + 1] === '*') {
         i++;
@@ -54,9 +71,44 @@ function toRegExp(pattern) {
   return new RegExp('^' + out + '$');
 }
 
+/**
+ * @param {unknown} value
+ * @returns {ConfigFile}
+ */
+function readConfigFile(value) {
+  if (!isRecord(value)) throw new Error('config is not an object');
+  /** @type {ConfigFile} */
+  const raw = {};
+  if (typeof value.excludeDefaults === 'boolean') raw.excludeDefaults = value.excludeDefaults;
+  if (Array.isArray(value.exclude)) {
+    raw.exclude = value.exclude.filter(item => typeof item === 'string');
+  }
+  if (Array.isArray(value.mute)) {
+    /** @type {Array<string | { id?: string, reason?: string }>} */
+    const mute = [];
+    for (const item of value.mute) {
+      if (typeof item === 'string') mute.push(item);
+      else if (isRecord(item)) {
+        mute.push({
+          id: typeof item.id === 'string' ? item.id : undefined,
+          reason: typeof item.reason === 'string' ? item.reason : undefined,
+        });
+      }
+    }
+    raw.mute = mute;
+  }
+  return raw;
+}
+
+/**
+ * @param {string[]} [argv]
+ * @param {string} [root]
+ * @returns {LoadedConfig}
+ */
 export function loadConfig(argv = [], root = process.cwd()) {
   const explicit = valueOf(argv, 'config');
 
+  /** @type {string | null} */
   let file = explicit;
   if (!file) {
     for (const dir of [root, process.cwd()]) {
@@ -67,12 +119,15 @@ export function loadConfig(argv = [], root = process.cwd()) {
     }
   }
 
+  /** @type {ConfigFile} */
   let raw = {};
   if (file) {
     try {
-      raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+      /** @type {unknown} */
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+      raw = readConfigFile(parsed);
     } catch (e) {
-      console.error(t('configUnreadable', file, e.message));
+      console.error(t('configUnreadable', file, errorMessage(e)));
       console.error(t('configFallback'));
       raw = {};
       file = null;
@@ -84,13 +139,16 @@ export function loadConfig(argv = [], root = process.cwd()) {
   const regexes = exclude.map(toRegExp);
 
   // mute: a list of finding ids, or objects {id, reason}
+  /** @type {Map<string, string>} */
   const mute = new Map();
   for (const m of raw.mute || []) {
     if (typeof m === 'string') mute.set(m, '');
     else if (m && m.id) mute.set(m.id, m.reason || m.reason || '');
   }
 
+  /** @param {unknown} p */
   const norm = p => String(p).replace(/\\/g, '/');
+  /** @type {Map<string, string[] | null>} */
   const fileLinesCache = new Map();   // pathArg -> file lines (or null when unreadable)
 
   return {
@@ -98,12 +156,15 @@ export function loadConfig(argv = [], root = process.cwd()) {
     exclude,
     mute,
     /** whether to skip this path while READING */
+    /** @param {string} p */
     isExcluded(p) {
       const s = norm(p);
       return regexes.some(r => r.test(s));
     },
     /** whether a finding with this id is hidden IN THE REPORT (population stays) */
+    /** @param {string | undefined} id */
     isMuted(id) {
+      if (!id) return false;
       return mute.has(id);
     },
     /**
@@ -119,6 +180,10 @@ export function loadConfig(argv = [], root = process.cwd()) {
      *     foo.bar();   // odd-one-out: ok — handling lives in the caller
      *     // odd-one-out: ok — as above
      *     foo.bar();
+     */
+    /**
+     * @param {string} absFile
+     * @param {number | undefined} line
      */
     mutedByComment(absFile, line) {
       if (!absFile || !line) return null;
@@ -137,6 +202,7 @@ export function loadConfig(argv = [], root = process.cwd()) {
       }
       return null;
     },
+    /** @param {string} id */
     muteReason(id) {
       return mute.get(id) || '';
     },

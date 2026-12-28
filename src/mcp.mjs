@@ -5,6 +5,20 @@ import readline from 'node:readline';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { errorMessage, isRecord } from './errors.mjs';
+
+/**
+ * @typedef {object} McpToolResult
+ * @property {boolean} [isError]
+ * @property {Array<{ type: 'text', text: string }>} content
+ *
+ * @typedef {object} ScanToolArgs
+ * @property {unknown} [detector]
+ * @property {unknown} [path]
+ * @property {unknown} [format]
+ * @property {unknown} [top]
+ * @property {unknown} [config]
+ */
 
 const require = createRequire(import.meta.url);
 const PKG = require('../package.json');
@@ -47,6 +61,11 @@ export const TOOLS = [
   },
 ];
 
+/**
+ * @param {unknown} name
+ * @param {ScanToolArgs} [args]
+ * @returns {McpToolResult}
+ */
 function handleToolCall(name, args = {}) {
   if (name !== 'odd_one_out_scan') {
     return {
@@ -56,7 +75,7 @@ function handleToolCall(name, args = {}) {
   }
   const detector = args.detector;
   const target = args.path;
-  if (!['js', 'java', 'sql', 'deps'].includes(detector)) {
+  if (detector !== 'js' && detector !== 'java' && detector !== 'sql' && detector !== 'deps') {
     return {
       isError: true,
       content: [{ type: 'text', text: 'Invalid detector (expected js, java, sql, or deps)' }],
@@ -106,11 +125,15 @@ function handleToolCall(name, args = {}) {
   return { content: [{ type: 'text', text: res.stdout || '' }] };
 }
 
+/**
+ * @param {unknown} msg
+ * @returns {Record<string, unknown> | null}
+ */
 export function handleMessage(msg) {
-  if (!msg || typeof msg !== 'object' || Array.isArray(msg) || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string' || !msg.method) {
+  if (!isRecord(msg) || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string' || !msg.method) {
     return {
       jsonrpc: '2.0',
-      id: msg && typeof msg === 'object' && !Array.isArray(msg) && msg.id !== undefined ? msg.id : null,
+      id: isRecord(msg) && msg.id !== undefined ? msg.id : null,
       error: { code: -32600, message: 'Invalid Request' },
     };
   }
@@ -138,10 +161,12 @@ export function handleMessage(msg) {
   }
   if (method === 'tools/call') {
     try {
-      const result = handleToolCall(params && params.name, (params && params.arguments) || {});
+      const toolName = isRecord(params) ? params.name : undefined;
+      const toolArgs = isRecord(params) && isRecord(params.arguments) ? params.arguments : {};
+      const result = handleToolCall(toolName, toolArgs);
       return { jsonrpc: '2.0', id, result };
     } catch (err) {
-      return { jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: err && err.message ? err.message : String(err) }] } };
+      return { jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: errorMessage(err) }] } };
     }
   }
   if (id === undefined) return null;
@@ -152,16 +177,21 @@ export function handleMessage(msg) {
   };
 }
 
+/**
+ * @param {NodeJS.ReadableStream} [input]
+ * @param {NodeJS.WritableStream} [output]
+ */
 export function startMcpServer(input = process.stdin, output = process.stdout) {
   const rl = readline.createInterface({ input, crlfDelay: Infinity });
   rl.on('line', (line) => {
     const trimmed = line.trim();
     if (!trimmed) return;
+    /** @type {unknown} */
     let parsed;
     try {
       parsed = JSON.parse(trimmed);
     } catch (err) {
-      process.stderr.write('[odd-one-out mcp] parse error: ' + err.message + '\n');
+      process.stderr.write('[odd-one-out mcp] parse error: ' + errorMessage(err) + '\n');
       output.write(JSON.stringify({
         jsonrpc: '2.0',
         id: null,
@@ -175,7 +205,7 @@ export function startMcpServer(input = process.stdin, output = process.stdout) {
     }
   });
   rl.on('error', (err) => {
-    process.stderr.write('[odd-one-out mcp] stream error: ' + err.message + '\n');
+    process.stderr.write('[odd-one-out mcp] stream error: ' + errorMessage(err) + '\n');
   });
   return rl;
 }

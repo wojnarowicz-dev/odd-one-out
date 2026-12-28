@@ -2,7 +2,7 @@
 // Unit of analysis: (innermost function-like node, receiver expression).
 // Itemset: set of method names invoked on that receiver inside that unit.
 // Rule A->B mined over units; a violation is a unit that has A but not B.
-import { javaParser } from './parser.mjs';
+import { javaParser, childrenOf } from './parser.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { t } from './lang.mjs';
@@ -12,16 +12,22 @@ import { summaryOf, exitCodeFor } from './summary.mjs';
 
 const argv = process.argv.slice(2);
 const ROOT = argv[0];
+if (!ROOT) process.exit(2);
 const flag = makeFlag(argv);
-const MINSUP = +flag('minsup', 3);
-const MINCONF = +flag('minconf', 0.6);
-const MAXVIOL = +flag('maxviol', 4);
-const TOP = +flag('top', 10);
+const MINSUP = Number(flag('minsup', 3) ?? 3);
+const MINCONF = Number(flag('minconf', 0.6) ?? 0.6);
+const MAXVIOL = Number(flag('maxviol', 4) ?? 4);
+const TOP = Number(flag('top', 10) ?? 10);
 const ONLY = flag('only', null) ? String(flag('only', '')).split(',') : null;
 
 const { loadConfig } = await import('./config.mjs');
 const cfg = loadConfig(argv, ROOT);
 
+/**
+ * @param {string} dir
+ * @param {string[]} [acc]
+ * @returns {string[]}
+ */
 function javaFiles(dir, acc = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
@@ -47,6 +53,7 @@ const parser = await javaParser();
 //   lambda  — within the innermost function, lambdas included (the default).
 //             The sharpest notion of a pair; at the same time any handling
 //             moved one level up looks like an omission.
+/** @type {Record<string, Set<string>>} */
 const SCOPES = {
   lambda: new Set(['method_declaration', 'constructor_declaration',
     'compact_constructor_declaration', 'lambda_expression', 'static_initializer']),
@@ -54,12 +61,12 @@ const SCOPES = {
     'compact_constructor_declaration', 'static_initializer']),
   file: new Set(),
 };
-const SCOPE = String(flag('scope', 'lambda'));
-if (!SCOPES[SCOPE]) {
+const SCOPE = String(flag('scope', 'lambda') ?? 'lambda');
+const FUNC_LIKE = SCOPES[SCOPE];
+if (!FUNC_LIKE) {
   console.error(t('javaUnknownScope', SCOPE));
   process.exit(2);
 }
-const FUNC_LIKE = SCOPES[SCOPE];
 
 const files = javaFiles(ROOT);
 {
@@ -80,7 +87,36 @@ const files = javaFiles(ROOT);
     process.exit(2);
   }
 }
+/**
+ * @typedef {object} JavaUnit
+ * @property {string} file
+ * @property {number} unitLine
+ * @property {string} unitKind
+ * @property {string} recv
+ * @property {string | null} typeName
+ * @property {Map<string, number[]>} items
+ * @property {boolean} freshlyCreated
+ * @property {number} [subset]
+ *
+ * @typedef {object} JavaRule
+ * @property {string} A
+ * @property {string} B
+ * @property {number} sup
+ * @property {number} supA
+ * @property {number} conf
+ * @property {number} viol
+ * @property {number} score
+ * @property {number | null} [stab]
+ * @property {string} [stabDesc]
+ *
+ * @typedef {object} UnitRef
+ * @property {number} line
+ * @property {string} kind
+ */
+
+/** @type {Map<string, JavaUnit>} */
 const units = new Map();
+/** @type {string[]} */
 const parseErrors = [];
 let parsed = 0;
 
@@ -103,9 +139,12 @@ let parsed = 0;
 // ignored; a wrong type guess yields the same outcome as no type at all, the
 // "?" item.
 const TYPES = String(flag('types', 'on')) !== 'off';
+/** @type {Map<string, string>} */
 const exprTypes = new Map();   // normalised expression -> type (whole project)
 
+/** @param {unknown} t */
 const bareType = t => String(t).replace(/<.*/s, '').replace(/\[\]/g, '').trim();
+/** @param {string} s */
 const norm = s => s.replace(/\s+/g, '');
 
 // first pass: expression -> type map for the whole project
@@ -113,12 +152,15 @@ if (TYPES) {
   for (const file of files) {
     const src = readSource(file);
     const tree = parser.parse(src);
+    if (!tree) continue;
+    /**
+     * @param {import('web-tree-sitter').Node} node
+     */
     const collect = (node) => {
       if (node.type === 'local_variable_declaration' || node.type === 'field_declaration') {
         const t = node.childForFieldName('type');
         if (t && t.text !== 'var') {
-          for (let i = 0; i < node.childCount; i++) {
-            const d = node.child(i);
+          for (const d of childrenOf(node)) {
             if (d.type !== 'variable_declarator') continue;
             const val = d.childForFieldName('value');
             if (val && (val.type === 'method_invocation' || val.type === 'field_access'))
@@ -126,7 +168,7 @@ if (TYPES) {
           }
         }
       }
-      for (let i = 0; i < node.childCount; i++) collect(node.child(i));
+      for (const child of childrenOf(node)) collect(child);
     };
     collect(tree.rootNode);
   }
@@ -136,17 +178,24 @@ for (const file of files) {
   const src = readSource(file);
   const tree = parser.parse(src);
   parsed++;
+  if (!tree) {
+    parseErrors.push(file);
+    continue;
+  }
   if (tree.rootNode.hasError) parseErrors.push(file);
 
   // declarations in this file: name -> type
+  /** @type {Map<string, string>} */
   const varTypes = new Map();
   if (TYPES) {
+    /**
+     * @param {import('web-tree-sitter').Node} node
+     */
     const collectDeclarations = (node) => {
       if (node.type === 'local_variable_declaration' || node.type === 'field_declaration') {
         const t = node.childForFieldName('type');
         if (t && t.text !== 'var')
-          for (let i = 0; i < node.childCount; i++) {
-            const d = node.child(i);
+          for (const d of childrenOf(node)) {
             if (d.type === 'variable_declarator') {
               const n = d.childForFieldName('name');
               if (n) varTypes.set(n.text, bareType(t.text));
@@ -157,7 +206,7 @@ for (const file of files) {
         const n = node.childForFieldName('name');
         if (t && n && t.text !== 'var') varTypes.set(n.text, bareType(t.text));
       }
-      for (let i = 0; i < node.childCount; i++) collectDeclarations(node.child(i));
+      for (const child of childrenOf(node)) collectDeclarations(child);
     };
     collectDeclarations(tree.rootNode);
   }
@@ -180,7 +229,9 @@ for (const file of files) {
   // It stays as an option: in code that passes handles between variables more
   // often, the balance may go the other way.
   const ALIASES = String(flag('aliases', 'off')) === 'on';
+  /** @type {Map<string, string>} */
   const alias = new Map();       // name -> canonical name
+  /** @type {Map<string, Array<{ unit: UnitRef, start: number, end: number }>>} */
   const declarations = new Map();  // name -> [{unit, start, end}]
 
   // SCOPES, NOT THE BARE NAME. A file-wide "name -> unit" map is wrong:
@@ -188,6 +239,11 @@ for (const file of files) {
   // attributed to the last of them. So we record the span of the function the
   // declaration sits in, and at the call site pick the span that contains it.
   if (ALIASES) {
+    /**
+     * @param {import('web-tree-sitter').Node} node
+     * @param {UnitRef | null} unit
+     * @param {{ start: number, end: number } | null} span
+     */
     const collectAliases = (node, unit, span) => {
       if (FUNC_LIKE.has(node.type)) {
         const nn = node.childForFieldName ? node.childForFieldName('name') : null;
@@ -198,16 +254,16 @@ for (const file of files) {
         span = { start: node.startIndex, end: node.endIndex };
       }
       if (node.type === 'local_variable_declaration') {
-        for (let i = 0; i < node.childCount; i++) {
-          const d = node.child(i);
+        for (const d of childrenOf(node)) {
           if (d.type !== 'variable_declarator') continue;
           const n = d.childForFieldName('name');
           const v = d.childForFieldName('value');
           if (!n) continue;
           if (v && v.type === 'identifier') alias.set(n.text, v.text);
           if (unit && span) {
-            if (!declarations.has(n.text)) declarations.set(n.text, []);
-            declarations.get(n.text).push({ unit, start: span.start, end: span.end });
+            const list = declarations.get(n.text) ?? [];
+            list.push({ unit, start: span.start, end: span.end });
+            declarations.set(n.text, list);
           }
         }
       } else if (node.type === 'assignment_expression') {
@@ -215,12 +271,17 @@ for (const file of files) {
         const r = node.childForFieldName('right');
         if (l && r && l.type === 'identifier' && r.type === 'identifier') alias.set(l.text, r.text);
       }
-      for (let i = 0; i < node.childCount; i++) collectAliases(node.child(i), unit, span);
+      for (const child of childrenOf(node)) collectAliases(child, unit, span);
     };
     collectAliases(tree.rootNode, null, null);
   }
 
   // the declaration that encloses this call; with several, take the narrowest
+  /**
+   * @param {string} name
+   * @param {number} pos
+   * @returns {UnitRef | null}
+   */
   const declaringUnitFor = (name, pos) => {
     const list = declarations.get(name);
     if (!list) return null;
@@ -232,26 +293,41 @@ for (const file of files) {
     return best ? best.unit : null;
   };
 
+  /**
+   * @param {string} n
+   * @returns {string}
+   */
   const canonical = (n) => {
     let x = n, i = 0;
-    while (alias.has(x) && i++ < 8) x = alias.get(x);   // the counter guards against a cycle x=y, y=x
+    while (alias.has(x) && i++ < 8) {
+      const next = alias.get(x);
+      if (next === undefined) break;
+      x = next;
+    }   // the counter guards against a cycle x=y, y=x
     return x;
   };
 
   // RECEIVER CREATED IN THIS VERY UNIT (signal 2). Collected before the main
   // pass, because `new X()` may stand after the calls as well as before them.
+  /** @type {Map<string, Set<string>>} */
   const createdInUnit = new Map();   // "line:kind" -> Set(names)
   {
+    /**
+     * @param {import('web-tree-sitter').Node} node
+     * @param {string | null} unit
+     */
     const collectCreated = (node, unit) => {
       if (FUNC_LIKE.has(node.type)) {
         const nn = node.childForFieldName ? node.childForFieldName('name') : null;
         unit = (node.startPosition.row + 1) + ':' +
           (node.type === 'lambda_expression' ? 'lambda' : (nn ? nn.text : node.type));
       }
+      /** @param {string} name */
       const remember = (name) => {
         const k = unit || 'top';
-        if (!createdInUnit.has(k)) createdInUnit.set(k, new Set());
-        createdInUnit.get(k).add(name);
+        const set = createdInUnit.get(k) ?? new Set();
+        set.add(name);
+        createdInUnit.set(k, set);
       };
       if (node.type === 'variable_declarator') {
         const n = node.childForFieldName('name');
@@ -263,22 +339,32 @@ for (const file of files) {
         if (l && r && l.type === 'identifier' && r.type === 'object_creation_expression')
           remember(l.text);
       }
-      for (let i = 0; i < node.childCount; i++) collectCreated(node.child(i), unit);
+      for (const child of childrenOf(node)) collectCreated(child, unit);
     };
     collectCreated(tree.rootNode, null);
   }
 
+  /**
+   * @param {import('web-tree-sitter').Node | null} obj
+   * @param {string} recvText
+   * @returns {string | null}
+   */
   const receiverType = (obj, recvText) => {
     if (!TYPES) return null;
     if (!obj) return null;
     if (obj.type === 'identifier') {
-      if (varTypes.has(obj.text)) return varTypes.get(obj.text);
+      const known = varTypes.get(obj.text);
+      if (known) return known;
       if (/^[A-Z]/.test(obj.text)) return obj.text;      // static call
       return null;
     }
     return exprTypes.get(recvText) || null;
   };
 
+  /**
+   * @param {import('web-tree-sitter').Node} node
+   * @param {UnitRef | null} unit
+   */
   const walk = (node, unit) => {
     if (FUNC_LIKE.has(node.type)) {
       const nameNode = node.childForFieldName ? node.childForFieldName('name') : null;
@@ -316,27 +402,33 @@ for (const file of files) {
         // The item carries the receiver type: MediaPlayer#setOnError is not the
         // same as MediaControl#setOnEndOfMedia. An unresolved type gives "?".
         const item = TYPES ? (u.typeName || '?') + '#' + nm.text : nm.text;
-        if (!u.items.has(item)) u.items.set(item, []);
-        u.items.get(item).push(nm.startPosition.row + 1);
+        const lines = u.items.get(item) ?? [];
+        lines.push(nm.startPosition.row + 1);
+        u.items.set(item, lines);
       }
     }
-    for (let i = 0; i < node.childCount; i++) walk(node.child(i), unit);
+    for (const child of childrenOf(node)) walk(child, unit);
   };
   walk(tree.rootNode, null);
 }
 
 // ---- mine ----
 const all = [...units.values()];
+/** @type {Map<string, number>} */
 const supA = new Map();
 for (const u of all) for (const it of u.items.keys()) supA.set(it, (supA.get(it) || 0) + 1);
 const frequent = new Set([...supA].filter(e => e[1] >= MINSUP).map(e => e[0]));
 
+/** @type {Map<string, number>} */
 const supAB = new Map();
 for (const u of all) {
   const its = [...u.items.keys()].filter(i => frequent.has(i)).sort();
   for (let i = 0; i < its.length; i++)
     for (let j = i + 1; j < its.length; j++) {
-      const k = its[i] + ' ' + its[j];
+      const left = its[i];
+      const right = its[j];
+      if (left === undefined || right === undefined) continue;
+      const k = left + ' ' + right;
       supAB.set(k, (supAB.get(k) || 0) + 1);
     }
 }
@@ -366,6 +458,7 @@ const ACCESSOR_EXACT = new Set([
   'elementAt', 'peek', 'first', 'last',
 ]);
 const ACCESSORS = String(flag('accessors', 'drop'));
+/** @param {string} s */
 const itemName = s => (s.includes('#') ? s.slice(s.indexOf('#') + 1) : s);
 // TWO SIBLING PREDICATES ARE THE EXCEPTION. Forgetting to read one of two
 // fields is not a defect; forgetting one of two sibling STATE CHECKS is a
@@ -381,28 +474,39 @@ const itemName = s => (s.includes('#') ? s.slice(s.indexOf('#') + 1) : s);
 // boolean predicates. `getName -> isNew` is still dropped: a value read next
 // to a predicate carries no obligation either way.
 const PREDICATE_PREFIX = /^(is|has)([A-Z]|$)/;
+/** @param {string} s */
 const isPredicate = s => PREDICATE_PREFIX.test(itemName(s));
+/** @param {string} s */
 const isAccessor = s => {
   const m = itemName(s);
   return ACCESSOR_PREFIX.test(m) || ACCESSOR_EXACT.has(m);
 };
+/**
+ * @param {string} A
+ * @param {string} B
+ */
 const bothPureReads = (A, B) =>
   isAccessor(A) && isAccessor(B) && !(isPredicate(A) && isPredicate(B));
 
+/** @type {JavaRule[]} */
 const rules = [];
 let droppedAccessorRules = 0;
 for (const [k, ab] of supAB) {
   if (ab < MINSUP) continue;
   const [x, y] = k.split(' ');
+  if (x === undefined || y === undefined) continue;
   for (const [A, B] of [[x, y], [y, x]]) {
+    if (A === undefined || B === undefined) continue;
     // --only takes METHOD NAMES; items may carry a type prefix (Type#name)
+    /** @param {string} s */
     const name = s => s.includes('#') ? s.slice(s.indexOf('#') + 1) : s;
     if (ONLY && ONLY.indexOf(name(A)) < 0 && ONLY.indexOf(name(B)) < 0) continue;
     if (ACCESSORS !== 'keep' && bothPureReads(A, B)) { droppedAccessorRules++; continue; }
-    const conf = ab / supA.get(A);
-    const viol = supA.get(A) - ab;
+    const supportA = supA.get(A) || 0;
+    const conf = ab / supportA;
+    const viol = supportA - ab;
     if (conf < MINCONF || viol < 1 || viol > MAXVIOL) continue;
-    rules.push({ A, B, sup: ab, supA: supA.get(A), conf, viol, score: ab * conf * conf });
+    rules.push({ A, B, sup: ab, supA: supportA, conf, viol, score: ab * conf * conf });
   }
 }
 rules.sort((a, b) => b.score - a.score);
@@ -421,7 +525,8 @@ rules.sort((a, b) => b.score - a.score);
 //
 // The split is BY FILE, not by unit: a class must not be spread across subsets,
 // because then each subset would see a truncated fragment of its habits.
-const SUBSETS = Math.max(2, +flag('subsets', 4));
+const SUBSETS = Math.max(2, Number(flag('subsets', 4) ?? 4));
+/** @param {string} s */
 const fileHash = (s) => {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
@@ -431,6 +536,7 @@ const fileHash = (s) => {
 // Hashing the absolute path made the subset split — and therefore stabDesc —
 // depend on where the repository happened to be cloned. The same fixture then
 // produced different golden fields on two checkouts of the same commit.
+/** @param {string} f */
 const subsetKey = (f) => path.relative(ROOT, f).split(path.sep).join('/');
 for (const u of all) u.subset = fileHash(subsetKey(u.file));
 
@@ -438,23 +544,24 @@ for (const r of rules) {
   const supAi = new Array(SUBSETS).fill(0);
   const supABi = new Array(SUBSETS).fill(0);
   for (const u of all) {
-    if (!u.items.has(r.A)) continue;
-    supAi[u.subset]++;
-    if (u.items.has(r.B)) supABi[u.subset]++;
+    if (!u.items.has(r.A) || u.subset === undefined) continue;
+    supAi[u.subset] = (supAi[u.subset] ?? 0) + 1;
+    if (u.items.has(r.B)) supABi[u.subset] = (supABi[u.subset] ?? 0) + 1;
   }
 
   // a "decisive" subset is one in which the antecedent occurs at all
   let decisive = 0, holds = 0;
   for (let i = 0; i < SUBSETS; i++) {
-    if (supAi[i] === 0) continue;
+    const aCount = supAi[i] ?? 0;
+    if (aCount === 0) continue;
     decisive++;
-    if (supABi[i] / supAi[i] >= MINCONF) holds++;
+    if ((supABi[i] ?? 0) / aCount >= MINCONF) holds++;
   }
 
   // cumulative: does the rule hold on every prefix of the subsets
   let kumA = 0, kumAB = 0, prefixes = 0, prefixesHold = 0;
   for (let i = 0; i < SUBSETS; i++) {
-    kumA += supAi[i]; kumAB += supABi[i];
+    kumA += supAi[i] ?? 0; kumAB += supABi[i] ?? 0;
     if (kumA === 0) continue;
     prefixes++;
     if (kumAB / kumA >= MINCONF) prefixesHold++;
@@ -491,10 +598,13 @@ const FILTER = new Set(
   /^(none|off|missing)$/i.test(FILTER_RAW) ? []
     : FILTER_RAW.split(',').map(s => s.trim()).filter(Boolean));
 
+/** @param {string} s */
 const methodName = s => (s.includes('#') ? s.slice(s.indexOf('#') + 1) : s);
 // setter = sets a value; setOnX is NOT a setter, it attaches an event handler
+/** @param {string} s */
 const isSetter = s => /^set[A-Z]/.test(methodName(s)) && !/^setOn[A-Z]/.test(methodName(s));
 // signal 1: both sides are plain setters
+/** @param {JavaRule} r */
 const s1 = r => isSetter(r.A) && isSetter(r.B);
 
 // signal 3: both sides SET STATE — recognised by the shape of the name, not by
@@ -514,12 +624,19 @@ const s1 = r => isSetter(r.A) && isSetter(r.B);
 //
 // Signal 3 subsumes signal 1 (every setter is a configuration call). Signal 1
 // is kept separately because it lets us measure its own contribution.
+/** @param {string} s */
 const isConfigCall = s => /^(set|init|put|with)[A-Z]/.test(methodName(s)) &&
   !/^setOn[A-Z]/.test(methodName(s));
+/** @param {JavaRule} r */
 const s3 = r => isConfigCall(r.A) && isConfigCall(r.B);
 // signal 2 works on the FINDING: the receiver was created in this very unit
+/** @param {JavaUnit} u */
 const s2 = u => u.freshlyCreated === true;
 
+/**
+ * @param {JavaRule} r
+ * @param {JavaUnit | undefined} u
+ */
 function sieved(r, u) {
   if (FILTER.has('1') && s1(r)) return 'setter next to setter';
   if (FILTER.has('3') && s3(r)) return 'both set state';
@@ -529,10 +646,12 @@ function sieved(r, u) {
 
 let sievedCount = 0;
 
+/** @param {string} f */
 const rel = f => path.relative(ROOT, f).replace(/\\/g, '/');
 
 // ---- run snapshot ----
 const { prepare, diffHeader, resultExit } = await import('./snapshot.mjs');
+/** @type {import('./types.mjs').Finding[]} */
 const snapFindings = [];
 // THE SNAPSHOT HOLDS EVERYTHING; --top limits THE PRINTOUT ONLY.
 // The snapshot used to be truncated by the same threshold as the report, so the
@@ -543,10 +662,11 @@ for (const r of rules) {
   // Sites that CONFORM to the pattern — needed to compare the age of the
   // deviation against the age of the rest. Without them the age signal has no
   // reference point.
+  /** @type {Array<{ file: string, line: number | undefined }>} */
   const pattern = [];
   for (const u of all) {
     if (!u.items.has(r.A) || !u.items.has(r.B)) continue;
-    pattern.push({ file: rel(u.file), line: u.items.get(r.B)[0] });
+    pattern.push({ file: rel(u.file), line: (u.items.get(r.B) || [])[0] });
     if (pattern.length >= 5) break;
   }
   for (const u of all) {
@@ -556,7 +676,7 @@ for (const r of rules) {
       rule: r.A + '->' + r.B,
       file: rel(u.file),
       anchor: u.unitKind + '|' + u.recv,
-      line: u.items.get(r.A)[0],
+      line: (u.items.get(r.A) || [])[0],
       label: r.A + ' -> ' + r.B + '   (recv=' + u.recv + ', ' + u.unitKind + ')',
       meta: {
         sup: r.sup, supA: r.supA, conf: +r.conf.toFixed(2), viol: r.viol,
@@ -619,11 +739,12 @@ let shown = 0;
 for (const r of rules) {
   if (shown >= TOP) break;
 
+  /** @type {JavaUnit[]} */
   const violations = [];
   for (const u of all) {
     if (!u.items.has(r.A) || u.items.has(r.B)) continue;
     if (sieved(r, u)) { sievedCount++; continue; }
-    if (!visible.has((r.A + '->' + r.B) + '|' + rel(u.file) + '|' + u.items.get(r.A)[0])) continue;
+    if (!visible.has((r.A + '->' + r.B) + '|' + rel(u.file) + '|' + (u.items.get(r.A) || [])[0])) continue;
     violations.push(u);
   }
   if (violations.length === 0) continue;
@@ -635,6 +756,7 @@ for (const r of rules) {
   // ready-made fix from the start; java, which produces almost every finding on
   // a real project, had none of the three. It stayed invisible because these
   // findings were only ever read through `rank` and the known-answer suite.
+  /** @type {JavaUnit[]} */
   const conforming = [];
   for (const u of all) {
     if (!u.items.has(r.A) || !u.items.has(r.B)) continue;
@@ -650,7 +772,7 @@ for (const r of rules) {
   console.log(t('secInconsistent'));
   console.log(t('javaWhatBody', methodName(r.B), r.sup, r.supA, methodName(r.A), r.viol));
   for (const u of violations) {
-    console.log('     ' + rel(u.file) + ':' + u.items.get(r.A)[0] + '  recv=' + u.recv +
+    console.log('     ' + rel(u.file) + ':' + (u.items.get(r.A) || [])[0] + '  recv=' + u.recv +
       '  in ' + u.unitKind + '@' + u.unitLine);
     console.log(t('javaCallsHere', [...u.items.keys()].join(', ')));
   }
@@ -659,7 +781,7 @@ for (const r of rules) {
     console.log('');
     console.log(t('secElsewhere'));
     for (const u of conforming) {
-      console.log('     ' + rel(u.file) + ':' + u.items.get(r.B)[0] + '  recv=' + u.recv +
+      console.log('     ' + rel(u.file) + ':' + (u.items.get(r.B) || [])[0] + '  recv=' + u.recv +
         '  in ' + u.unitKind + '@' + u.unitLine);
       console.log(t('javaCallsBoth', methodName(r.A), methodName(r.B)));
     }
@@ -671,7 +793,8 @@ for (const r of rules) {
   console.log('');
   console.log(t('secFix'));
   const first = violations[0];
-  console.log(t('javaFixWhere', rel(first.file), first.items.get(r.A)[0],
+  if (!first) continue;
+  console.log(t('javaFixWhere', rel(first.file), (first.items.get(r.A) || [])[0],
     first.unitKind + '@' + first.unitLine));
   console.log('     + ' + first.recv + '.' + methodName(r.B) + '(...);');
   console.log(t('javaFixNote', r.sup));

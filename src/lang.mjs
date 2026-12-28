@@ -14,10 +14,11 @@
 import { valueOf } from './args.mjs';
 
 const argv = process.argv.slice(2);
-const LANG = String(valueOf(argv, 'lang', 'en')).toLowerCase() === 'pl' ? 'pl' : 'en';
+const LANG = String(valueOf(argv, 'lang', 'en') ?? 'en').toLowerCase() === 'pl' ? 'pl' : 'en';
 
 export const language = LANG;
 
+/** @type {Record<string, { en: string, pl: string }>} */
 const S = {
   // ---------- shared ----------
   // NO --json MEANS NO BASELINE, which is a different sentence from the one
@@ -351,6 +352,11 @@ const S = {
 // regular expression, so what is checked is exactly what ships.
 export const messages = S;
 
+/**
+ * @param {string} key
+ * @param {...unknown} args
+ * @returns {string}
+ */
 export function t(key, ...args) {
   const entry = S[key];
   if (!entry) return '[[' + key + ']]';          // a missing key is visible at once

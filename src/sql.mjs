@@ -19,11 +19,34 @@ import { summaryOf, exitCodeFor } from './summary.mjs';
 
 const argv = process.argv.slice(2);
 const DIR = argv[0];
+if (!DIR) process.exit(2);
 const flag = makeFlag(argv);
-const MINCONV = +flag('minconv', 3);   // how many migrations must hold the pattern for it to be a convention
+const MINCONV = Number(flag('minconv', 3) ?? 3);   // how many migrations must hold the pattern for it to be a convention
+
+/**
+ * @typedef {object} SqlStatement
+ * @property {string} text
+ * @property {number} start
+ *
+ * @typedef {object} SqlAcl
+ * @property {string} kind
+ * @property {string} privs
+ * @property {string} objType
+ * @property {string} name
+ * @property {string} args
+ * @property {string[]} roles
+ * @property {string} text
+ * @property {string} [file]
+ * @property {number} [line]
+ */
 
 // --- split into statements, aware of dollar quoting ---
+/**
+ * @param {string} sql
+ * @returns {SqlStatement[]}
+ */
 function statements(sql) {
+  /** @type {SqlStatement[]} */
   const out = [];
   let buf = '', i = 0, start = 0;
   const n = sql.length;
@@ -31,6 +54,7 @@ function statements(sql) {
   while (i < n) {
     if (!buf.trim()) start = i;
     const c = sql[i], c2 = sql.slice(i, i + 2);
+    if (c === undefined) break;
     if (c2 === '--') { const j = sql.indexOf('\n', i); const e = j < 0 ? n : j; buf += ' '; i = e; continue; }
     if (c2 === '/*') { const j = sql.indexOf('*/', i + 2); const e = j < 0 ? n : j + 2; buf += ' '; i = e; continue; }
     if (c === "'") {
@@ -52,20 +76,27 @@ function statements(sql) {
   return out;
 }
 
+/** @param {string} s */
 const norm = s => s.replace(/\s+/g, ' ').trim();
 
 // --- extracting GRANT / REVOKE ---
+/**
+ * @param {string} stmt
+ * @returns {SqlAcl | null}
+ */
 function acl(stmt) {
   const s = norm(stmt);
   const m = s.match(/^(grant|revoke)\s+(?:grant\s+option\s+for\s+)?(.+?)\s+on\s+(function|procedure|routine|table|sequence|schema)\s+([^\s(]+)\s*(\([^)]*\))?/i);
   if (!m) return null;
+  if (m[1] === undefined || m[2] === undefined || m[3] === undefined || m[4] === undefined) return null;
   const kind = m[1].toLowerCase();
   const privs = m[2].toLowerCase();
   const objType = m[3].toLowerCase();
   const name = m[4].toLowerCase();
   const args = m[5] ? norm(m[5]) : '';
   const rolesM = s.match(kind === 'grant' ? /\bto\s+(.+)$/i : /\bfrom\s+(.+)$/i);
-  const roles = rolesM ? rolesM[1].split(',').map(r => r.trim().toLowerCase()).filter(Boolean) : [];
+  const roleText = rolesM ? rolesM[1] : undefined;
+  const roles = roleText ? roleText.split(',').map(r => r.trim().toLowerCase()).filter(Boolean) : [];
   return { kind, privs, objType, name, args, roles, text: s };
 }
 
@@ -81,10 +112,15 @@ function acl(stmt) {
 // the whole directory and a later `create or replace` wins, the way the
 // database would see it.
 const NEVER_NEEDS_EXECUTE = new Set(['trigger', 'event_trigger']);
+/**
+ * @param {string} stmt
+ * @returns {{ name: string, returns: string } | null}
+ */
 function declaration(stmt) {
   const m = norm(stmt).match(
     /^create\s+(?:or\s+replace\s+)?function\s+([^\s(]+)\s*\([^)]*\)\s*returns\s+(?:setof\s+)?([a-z_][a-z0-9_]*)/i);
-  return m ? { name: m[1].toLowerCase(), returns: m[2].toLowerCase() } : null;
+  if (!m || m[1] === undefined || m[2] === undefined) return null;
+  return { name: m[1].toLowerCase(), returns: m[2].toLowerCase() };
 }
 
 // --- reading the migrations ---
@@ -109,10 +145,13 @@ const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql') && !cfg.isExclu
     process.exit(2);
   }
 }
+/** @type {Array<{ file: string, acls: SqlAcl[] }>} */
 const perFile = [];
+/** @type {Map<string, string>} */
 const declaredType = new Map();   // function name -> what it returns; a later declaration wins
 for (const f of files) {
   const sql = readSource(path.join(DIR, f));
+  /** @type {SqlAcl[]} */
   const acls = [];
   for (const st of statements(sql)) {
     const a = acl(st.text);
@@ -125,9 +164,15 @@ for (const f of files) {
 
 // --- convention and deviations, counted per migration ---
 const FN = new Set(['function', 'procedure', 'routine']);
-const both = [], onlyRevoke = [];
+/** @type {Array<{ file: string, name: string, a: SqlAcl }>} */
+const both = [];
+/** @type {Array<{ file: string, name: string, a: SqlAcl }>} */
+const onlyRevoke = [];
 for (const pf of perFile) {
-  const revoked = new Map(), granted = new Set();
+  /** @type {Map<string, SqlAcl>} */
+  const revoked = new Map();
+  /** @type {Set<string>} */
+  const granted = new Set();
   for (const a of pf.acls) {
     if (!FN.has(a.objType)) continue;
     if (a.kind === 'revoke') { if (!revoked.has(a.name)) revoked.set(a.name, a); }
@@ -144,8 +189,8 @@ for (const pf of perFile) {
 //
 // The `both` population stays untouched: a project that also grants EXECUTE to
 // trigger functions still testifies to the convention.
-const skippedByType = onlyRevoke.filter(o => NEVER_NEEDS_EXECUTE.has(declaredType.get(o.name)));
-const candidates = onlyRevoke.filter(o => !NEVER_NEEDS_EXECUTE.has(declaredType.get(o.name)));
+const skippedByType = onlyRevoke.filter(o => NEVER_NEEDS_EXECUTE.has(declaredType.get(o.name) ?? ''));
+const candidates = onlyRevoke.filter(o => !NEVER_NEEDS_EXECUTE.has(declaredType.get(o.name) ?? ''));
 
 // --- did a later migration repair this ---
 //
@@ -154,15 +199,21 @@ const candidates = onlyRevoke.filter(o => !NEVER_NEEDS_EXECUTE.has(declaredType.
 // A map that remembered only the FIRST grant then saw the grant from before
 // the revoke, decided there was no repair, and asked to add a grant already
 // present in the directory.
+/** @type {Map<string, Array<{ file: string, roles: string[] }>>} */
 const grantsFor = new Map();
 for (const pf of perFile)
   for (const a of pf.acls)
     if (a.kind === 'grant' && FN.has(a.objType) && /execute|all/.test(a.privs)) {
-      if (!grantsFor.has(a.name)) grantsFor.set(a.name, []);
-      grantsFor.get(a.name).push({ file: pf.file, roles: a.roles });
+      const list = grantsFor.get(a.name) ?? [];
+      list.push({ file: pf.file, roles: a.roles });
+      grantsFor.set(a.name, list);
     }
 // the first grant AFTER the file in which it was revoked; files are sorted, and
 // a migration name starts with a timestamp, so comparing names is comparing time
+/**
+ * @param {{ file: string, name: string, a: SqlAcl }} o
+ * @returns {{ file: string, roles: string[] } | null}
+ */
 const fixedAfter = o => (grantsFor.get(o.name) || []).find(g => g.file > o.file) || null;
 
 // FIXED LATER DOES NOT COUNT TOWARDS THE EXIT CODE. A red build over something
@@ -173,6 +224,7 @@ const fixedAfter = o => (grantsFor.get(o.name) || []).find(g => g.file > o.file)
 const fixedLater = candidates.filter(o => fixedAfter(o));
 const deviations = candidates.filter(o => !fixedAfter(o));
 
+/** @param {string} f */
 const rel = f => f;
 console.log(t('sqlTitle'));
 console.log(t('sqlDir', DIR));
@@ -281,6 +333,7 @@ if (both.length < MINCONV) {
     for (const o of fixedLater) {
       const g = fixedAfter(o);
       console.log('  ' + o.name + '  —  ' + rel(o.file) + ':' + o.a.line);
+      if (!g) continue;
       console.log(t('sqlFixedLater', rel(g.file)));
       console.log('       grant execute ... to ' + g.roles.join(', '));
     }

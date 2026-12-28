@@ -1,0 +1,9 @@
+{
+  "name": "odd-one-out-typecheck",
+  "private": true,
+  "description": "Dev-only TypeScript checker for JSDoc. Not a runtime dependency of odd-one-out.",
+  "dependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
+  }
+}
