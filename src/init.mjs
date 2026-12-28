@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { t } from './lang.mjs';
-import { loadConfig, CONFIG_NAME } from './config.mjs';
+import { loadConfig, CONFIG_NAME, JS_TEST_EXCLUDE } from './config.mjs';
 import { errorCode, errorMessage } from './errors.mjs';
 
 /**
@@ -158,7 +158,7 @@ export function inspectProject(root) {
     // The Action runs each detector with a relative path from the project
     // root, so config lookup and excludes must use that same view. cwd is the
     // project during this inspect, matching CI's fallback to the checkout.
-    const jsCfg = loadConfig([], '.');
+    const jsCfg = loadConfig([], '.', { extraDefaults: JS_TEST_EXCLUDE });
     const depsRootCfg = loadConfig([], '.');
     const javaSrc = 'src/main/java';
     const javaSrcCfg = fs.existsSync(javaSrc) ? loadConfig([], javaSrc) : null;
@@ -212,14 +212,14 @@ export function inspectProject(root) {
     walk((rel, name) => {
       if ((JS_HTML.test(name) || JS_SCRIPT.test(name)) && visibleTo(jsCfg, '.', rel)) js = true;
       if (JS_SCRIPT.test(name) && visibleTo(depsRootCfg, '.', rel)) jsScripts = true;
-      if (name.endsWith('.java')) {
+      if (name.toLowerCase().endsWith('.java')) {
         if (javaSrcCfg && visibleTo(javaSrcCfg, javaSrc, rel)) javaInSrc = true;
         if (visibleTo(javaRootCfg, '.', rel)) javaAtRoot = true;
         if (depsJavaSrcCfg && visibleTo(depsJavaSrcCfg, javaSrc, rel)) depsJavaInSrc = true;
         if (visibleTo(depsRootCfg, '.', rel)) depsJavaAtRoot = true;
       }
       // SQL reads only the top-level files of the directory it is given.
-      if (name.endsWith('.sql')) {
+      if (name.toLowerCase().endsWith('.sql')) {
         const dir = relDir(rel);
         if (!sqlCfg(dir).isExcluded(rel)) sqlDirs.add(dir);
       }

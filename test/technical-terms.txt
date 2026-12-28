@@ -35,6 +35,7 @@ JavaScript
 TypeScript
 Postgres
 Supabase
+migrations   # directory name in `**/migrations/*.sql`, printed so it can be pasted
 Maven
 mvn
 git

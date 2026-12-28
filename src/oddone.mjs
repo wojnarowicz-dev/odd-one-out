@@ -9,10 +9,14 @@ import { t } from './lang.mjs';
 import { makeFlag } from './args.mjs';
 import { readSource, reportReadIssues, unreadCount } from './input.mjs';
 import { summaryOf, exitCodeFor } from './summary.mjs';
+import { halt, installFatalHandler, wantsMachineStdout } from './fatal.mjs';
+
+installFatalHandler();
 
 const argv = process.argv.slice(2);
-const ROOT = argv[0];
-if (!ROOT) process.exit(2);
+const rootArg = argv[0];
+if (!rootArg) halt(2);
+const ROOT = rootArg;
 const flag = makeFlag(argv);
 const MINSUP = Number(flag('minsup', 3) ?? 3);
 const MINCONF = Number(flag('minconf', 0.6) ?? 0.6);
@@ -31,9 +35,10 @@ const cfg = loadConfig(argv, ROOT);
 function javaFiles(dir, acc = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
+    if (e.isSymbolicLink()) continue;
     if (cfg.isExcluded(p)) continue;
     if (e.isDirectory()) javaFiles(p, acc);
-    else if (e.name.endsWith('.java')) acc.push(p);
+    else if (e.name.toLowerCase().endsWith('.java')) acc.push(p);
   }
   return acc;
 }
@@ -65,26 +70,28 @@ const SCOPE = String(flag('scope', 'lambda') ?? 'lambda');
 const FUNC_LIKE = SCOPES[SCOPE];
 if (!FUNC_LIKE) {
   console.error(t('javaUnknownScope', SCOPE));
-  process.exit(2);
+  halt(2);
 }
 
 const files = javaFiles(ROOT);
+files.sort((a, b) => a.replace(/\\/g, '/').localeCompare(b.replace(/\\/g, '/')));
 {
   const { noSourcesIn } = await import('./population.mjs');
   const missing = noSourcesIn(files.length, '.java', ROOT);
   if (missing) {
-    console.log(missing);
+    const say = wantsMachineStdout(argv) ? console.error : console.log;
+    say(missing);
     // NOTHING READ IS NOT A CLEAN RESULT. This branch said exactly that and
     // then exited 0, so a build pointed at a directory holding nothing of
     // this detector's kind was told the project was fine. The sentence was
     // right and the number contradicted it, and the number is the half a
     // build reads.
     const summary = summaryOf({ nothingRead: true });
-    console.log('');
-    console.log(t('summaryLine', summary.actionable, summary.explained,
+    say('');
+    say(t('summaryLine', summary.actionable, summary.explained,
       summary.notApplicable, summary.unreachable));
-    console.log(t('summaryUnread'));
-    process.exit(2);
+    say(t('summaryUnread'));
+    halt(2);
   }
 }
 /**

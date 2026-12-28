@@ -18,6 +18,9 @@ import { flagAll as allValues } from './args.mjs';
 import { t } from './lang.mjs';
 import { readSource, reportReadIssues, unreadCount, wasUnreadable } from './input.mjs';
 import { summaryOf, exitCodeFor } from './summary.mjs';
+import { halt, installFatalHandler } from './fatal.mjs';
+
+installFatalHandler();
 
 const argv = process.argv.slice(2);
 /** @param {string} n */
@@ -26,7 +29,7 @@ const POM = flagAll('pom')[0];
 const TREES = flagAll('tree');
 if (!POM || TREES.length === 0) {
   console.error(t('pomUsage'));
-  process.exit(2);
+  halt(2);
 }
 const pomPath = POM;
 
@@ -40,7 +43,7 @@ const xml = readSource(pomPath);
 // this is the same refusal when the detector is started on its own.
 if (wasUnreadable(pomPath)) {
   reportReadIssues();
-  process.exit(2);
+  halt(2);
 }
 
 // --- properties, so ${...} in versions can be expanded ---
@@ -146,9 +149,9 @@ for (const f of TREES) {
   const txt = readSource(f);
   if (wasUnreadable(f)) {
     reportReadIssues();
-    process.exit(2);
+    halt(2);
   }
-  for (const line of txt.split('\n')) {
+  for (const line of txt.split(/\r?\n/)) {
     const m = line.match(/([A-Za-z0-9_.\-]+):([A-Za-z0-9_.\-]+):[a-z-]+:([^:\s]+)(:[a-z]+)?\s*$/);
     if (m && m[1] !== undefined && m[2] !== undefined) inTree.add(m[1] + ':' + m[2]);
   }

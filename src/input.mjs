@@ -17,6 +17,7 @@
 import fs from 'node:fs';
 import { t } from './lang.mjs';
 import { errorCode } from './errors.mjs';
+import { halt } from './fatal.mjs';
 
 const USAGE_ERROR_CODE = 2;
 
@@ -28,7 +29,7 @@ const USAGE_ERROR_CODE = 2;
 function fail(message, hint) {
   console.error(message);
   if (hint) console.error(hint);
-  process.exit(USAGE_ERROR_CODE);
+  halt(USAGE_ERROR_CODE);
 }
 
 /**
@@ -129,7 +130,9 @@ export function readSource(file) {
   } catch {
     if (!notUtf8.includes(file)) notUtf8.push(file);
   }
-  return buf.toString('utf8');
+  let text = buf.toString('utf8');
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+  return text;
 }
 
 /**
@@ -155,6 +158,16 @@ export function unreadCount() {
  */
 export function wasUnreadable(file) {
   return unread.some(u => u.file === file);
+}
+
+/**
+ * Record a file the detector chose not to parse (size cap, AST depth cap).
+ * Counted with the other unread files so a skip cannot look like a clean scan.
+ * @param {string} file
+ * @param {string} code
+ */
+export function markUnread(file, code) {
+  if (!unread.some(u => u.file === file)) unread.push({ file, code });
 }
 
 /**

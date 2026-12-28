@@ -20,6 +20,7 @@ import path from 'node:path';
 import { t } from './lang.mjs';
 import { valueOf } from './args.mjs';
 import { errorMessage, isRecord } from './errors.mjs';
+import { normalizeMatch, normalizeRel } from './paths.mjs';
 
 /**
  * @typedef {import('./types.mjs').LoadedConfig} LoadedConfig
@@ -39,6 +40,16 @@ export const DEFAULT_EXCLUDE = [
   '**/*Test.java', '**/*Tests.java', '**/*IT.java',
 ];
 
+// JS mode skips test and fixture trees by default, matching looks-clean.
+// Broken formatter fixtures and `*.test.js` files are not the project's
+// convention, and scanning them produced false alarms. `--include-tests`
+// turns this list off without dropping the shared defaults above.
+export const JS_TEST_EXCLUDE = [
+  '**/test/**', '**/tests/**', '**/__tests__/**', '**/fixtures/**',
+  '**/spec/**', '**/specs/**',
+  '**/*.test.*', '**/*.spec.*',
+];
+
 export const CONFIG_NAME = '.odd-one-out.json';
 
 // A minimal pattern matcher: ** (any segments), * (within one segment).
@@ -46,10 +57,21 @@ export const CONFIG_NAME = '.odd-one-out.json';
 // tool meant to survive `npm i -g` has a cost.
 const META = '.+^${}()|[]\\';
 /**
+ * Java test class names are a product convention (`Latest.java` is not a test).
+ * Directory and extension rules stay case-insensitive for Windows.
  * @param {string} pattern
+ * @returns {boolean}
+ */
+function isJavaProductPattern(pattern) {
+  return /\*(?:Test|Tests|IT)\.java$/.test(normalizeRel(pattern));
+}
+
+/**
+ * @param {string} pattern
+ * @param {string} [flags]
  * @returns {RegExp}
  */
-function toRegExp(pattern) {
+function toRegExp(pattern, flags = '') {
   let out = '';
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i];
@@ -68,7 +90,52 @@ function toRegExp(pattern) {
       out += c;
     }
   }
-  return new RegExp('^' + out + '$');
+  return new RegExp('^' + out + '$', flags);
+}
+
+/**
+ * Relative path from `absRoot` when `absP` is inside that root.
+ * @param {string} absRoot
+ * @param {string} absP
+ * @returns {string | null}
+ */
+function relInside(absRoot, absP) {
+  const rel = path.relative(absRoot, absP);
+  if (rel && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel)) {
+    return normalizeRel(rel);
+  }
+  return null;
+}
+
+/**
+ * Path used by exclusion matchers: relative to the scan root when `p` is
+ * inside that root, otherwise the normalised form of `p` itself.
+ *
+ * Callers spell paths in two ways. `java`, `deps`, and `sql` pass a joined
+ * path, which is cwd-relative when the scan argument is relative. `js` and
+ * `init` pass a path already relative to the scan root. Resolving every
+ * relative spelling against cwd would rewrite those root-relative paths
+ * whenever the process cwd is not the scan root.
+ * @param {unknown} p
+ * @param {string} root
+ * @returns {string}
+ */
+function pathForMatch(p, root) {
+  const raw = String(p);
+  const absRoot = path.resolve(root);
+  if (path.isAbsolute(raw)) {
+    return relInside(absRoot, raw) ?? normalizeRel(raw);
+  }
+  const rawNorm = normalizeRel(raw);
+  const fromCwd = relInside(absRoot, path.resolve(raw));
+  const fromRoot = relInside(absRoot, path.resolve(absRoot, raw));
+  if (fromCwd && fromRoot && fromCwd !== fromRoot) {
+    // A joined spelling still contains the scan-root prefix, so the
+    // cwd-relative form is a suffix of the original path.
+    const joined = rawNorm === fromCwd || rawNorm.endsWith('/' + fromCwd);
+    return joined ? fromCwd : fromRoot;
+  }
+  return fromCwd ?? fromRoot ?? rawNorm;
 }
 
 /**
@@ -103,9 +170,10 @@ function readConfigFile(value) {
 /**
  * @param {string[]} [argv]
  * @param {string} [root]
+ * @param {{ extraDefaults?: string[] }} [opts]
  * @returns {LoadedConfig}
  */
-export function loadConfig(argv = [], root = process.cwd()) {
+export function loadConfig(argv = [], root = process.cwd(), opts = {}) {
   const explicit = valueOf(argv, 'config');
 
   /** @type {string | null} */
@@ -135,8 +203,15 @@ export function loadConfig(argv = [], root = process.cwd()) {
   }
 
   const useDefaults = raw.excludeDefaults !== false;
-  const exclude = [...(useDefaults ? DEFAULT_EXCLUDE : []), ...(raw.exclude || [])];
-  const regexes = exclude.map(toRegExp);
+  const includeTests = argv.includes('--include-tests');
+  const extraDefaults = (!includeTests && opts.extraDefaults) ? opts.extraDefaults : [];
+  const exclude = [...(useDefaults ? [...DEFAULT_EXCLUDE, ...extraDefaults] : []), ...(raw.exclude || [])];
+  const matchers = exclude.map(pattern => {
+    if (isJavaProductPattern(pattern)) {
+      return { insensitive: false, javaExt: true, re: toRegExp(normalizeRel(pattern)) };
+    }
+    return { insensitive: true, javaExt: false, re: toRegExp(normalizeMatch(pattern), 'i') };
+  });
 
   // mute: a list of finding ids, or objects {id, reason}
   /** @type {Map<string, string>} */
@@ -147,7 +222,7 @@ export function loadConfig(argv = [], root = process.cwd()) {
   }
 
   /** @param {unknown} p */
-  const norm = p => String(p).replace(/\\/g, '/');
+  const norm = p => normalizeMatch(p);
   /** @type {Map<string, string[] | null>} */
   const fileLinesCache = new Map();   // pathArg -> file lines (or null when unreadable)
 
@@ -155,11 +230,15 @@ export function loadConfig(argv = [], root = process.cwd()) {
     file,
     exclude,
     mute,
+    excludeDefaults: useDefaults,
     /** whether to skip this path while READING */
     /** @param {string} p */
     isExcluded(p) {
-      const s = norm(p);
-      return regexes.some(r => r.test(s));
+      const rel = pathForMatch(p, root);
+      return matchers.some(m => {
+        const candidate = m.javaExt ? rel.replace(/\.java$/i, '.java') : rel;
+        return m.re.test(m.insensitive ? candidate.toLowerCase() : candidate);
+      });
     },
     /** whether a finding with this id is hidden IN THE REPORT (population stays) */
     /** @param {string | undefined} id */

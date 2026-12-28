@@ -20,15 +20,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { t, language } from './lang.mjs';
 import { makeFlag } from './args.mjs';
-import { readSource, reportReadIssues, unreadCount } from './input.mjs';
+import { readSource, reportReadIssues, unreadCount, markUnread } from './input.mjs';
+import { JS_TEST_EXCLUDE } from './config.mjs';
+import { compareRel, isJsTestPath, normalizeRel } from './paths.mjs';
 import { summaryOf, exitCodeFor } from './summary.mjs';
 import { Parser, Language } from 'web-tree-sitter';
 import { createRequire } from 'node:module';
+import { halt, installFatalHandler, wantsMachineStdout } from './fatal.mjs';
+
+installFatalHandler();
 
 const require = createRequire(import.meta.url);
 const argv = process.argv.slice(2);
-const ROOT = argv[0];
-if (!ROOT) process.exit(2);
+const rootArg = argv[0];
+if (!rootArg) halt(2);
+const ROOT = rootArg;
 const flag = makeFlag(argv);
 const TOP = Number(flag('top', 20) ?? 20);
 // Printed label follows the message language. `sierota` remains accepted so
@@ -42,7 +48,13 @@ const RULE = String(flag('rule', RULE_DEFAULT));
 const RULE_ID = 'orphan';
 
 const { loadConfig } = await import('./config.mjs');
-const cfg = loadConfig(argv, ROOT);
+const cfg = loadConfig(argv, ROOT, { extraDefaults: JS_TEST_EXCLUDE });
+
+// Pathological sources used to overflow the call stack while walking the AST.
+// Files past either cap are skipped and counted as unread — never a crash.
+const MAX_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_AST_NODES = 500000;
+const includeTests = argv.includes('--include-tests');
 
 await Parser.init();
 const TS = await Language.load(require.resolve('tree-sitter-typescript/tree-sitter-typescript.wasm'));
@@ -73,9 +85,13 @@ Deno Object.keys require module exports process Buffer
  */
 function collect(dir, acc = { html: [], script: [] }) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.isSymbolicLink()) continue;
     const p = path.join(dir, e.name);
-    if (cfg.isExcluded(p)) continue;
+    const relPath = normalizeRel(path.relative(ROOT, p) || e.name);
+    if (cfg.isExcluded(relPath)) continue;
+    if (!includeTests && cfg.excludeDefaults !== false && isJsTestPath(relPath)) continue;
     if (e.isDirectory()) { collect(p, acc); continue; }
+    if (!e.isFile()) continue;
     if (/\.html?$/i.test(e.name)) acc.html.push(p);
     else if (/\.(js|mjs|cjs|ts|mts)$/i.test(e.name)) acc.script.push(p);
   }
@@ -156,9 +172,50 @@ function scriptsFromHtml(raw) {
     if (!isJs) continue;
     const content = m[2] ?? '';
     const before = src.slice(0, m.index + m[0].indexOf(content));
-    out.push({ content, lineOffset: before.split('\n').length - 1 });
+    out.push({ content, lineOffset: before.split(/\r?\n/).length - 1 });
   }
   return out;
+}
+
+/**
+ * @param {string} file
+ * @returns {string | null}
+ */
+function readCapped(file) {
+  try {
+    const st = fs.statSync(file);
+    if (st.size > MAX_FILE_BYTES) {
+      markUnread(file, 'file too large');
+      return null;
+    }
+  } catch {
+    // Fall through to readSource, which records permission errors.
+  }
+  return readSource(file);
+}
+
+/**
+ * Iterative node count. Recursion here would reintroduce the overflow the
+ * walk below is written to avoid.
+ * @param {import('web-tree-sitter').Node} root
+ * @param {number} maxNodes
+ * @returns {boolean}
+ */
+function astOverNodeLimit(root, maxNodes) {
+  /** @type {import('web-tree-sitter').Node[]} */
+  const stack = [root];
+  let seen = 0;
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!node) break;
+    seen++;
+    if (seen > maxNodes) return true;
+    for (let i = node.childCount - 1; i >= 0; i--) {
+      const child = node.child(i);
+      if (child) stack.push(child);
+    }
+  }
+  return false;
 }
 
 // ---- definitions and calls from the tree ----
@@ -175,10 +232,9 @@ function analyse(tree, src) {
   const globals = new Set();   // window.X = ...
 
   /**
-   * @param {import('web-tree-sitter').Node | null} n
+   * @param {import('web-tree-sitter').Node} n
    */
-  const walk = (n) => {
-    if (!n) return;
+  const visit = (n) => {
     switch (n.type) {
       case 'function_declaration':
       case 'generator_function_declaration':
@@ -246,34 +302,65 @@ function analyse(tree, src) {
       }
       default: break;
     }
-    for (let i = 0; i < n.childCount; i++) walk(n.child(i));
   };
-  if (tree) walk(tree.rootNode);
+
+  // Explicit stack, not recursion: a 16,000-operand `&&` chain and tens of
+  // thousands of nested `for` loops both overflowed the call stack here.
+  if (tree) {
+    /** @type {import('web-tree-sitter').Node[]} */
+    const stack = [tree.rootNode];
+    while (stack.length > 0) {
+      const n = stack.pop();
+      if (!n) break;
+      visit(n);
+      for (let i = n.childCount - 1; i >= 0; i--) {
+        const child = n.child(i);
+        if (child) stack.push(child);
+      }
+    }
+  }
   return { definitions, calls, globals };
+}
+
+/**
+ * @param {string} src
+ * @param {string} file
+ * @returns {{ definitions: Set<string>, calls: Array<{ name: string, line: number }>, globals: Set<string> } | null}
+ */
+function analyseSource(src, file) {
+  const tree = parser.parse(src);
+  if (tree && astOverNodeLimit(tree.rootNode, MAX_AST_NODES)) {
+    markUnread(file, 'AST limit');
+    return null;
+  }
+  return analyse(tree, src);
 }
 
 // ---- run ----
 const sources = collect(ROOT);
+sources.html.sort(compareRel);
+sources.script.sort(compareRel);
 {
   const { noSourcesIn } = await import('./population.mjs');
   const missing = noSourcesIn(sources.html.length + sources.script.length, '.html/.js/.ts', ROOT);
   if (missing) {
-    console.log(missing);
+    const say = wantsMachineStdout(argv) ? console.error : console.log;
+    say(missing);
     // NOTHING READ IS NOT A CLEAN RESULT. This branch said exactly that and
     // then exited 0, so a build pointed at a directory holding nothing of
     // this detector's kind was told the project was fine. The sentence was
     // right and the number contradicted it, and the number is the half a
     // build reads.
     const summary = summaryOf({ nothingRead: true });
-    console.log('');
-    console.log(t('summaryLine', summary.actionable, summary.explained,
+    say('');
+    say(t('summaryLine', summary.actionable, summary.explained,
       summary.notApplicable, summary.unreachable));
-    console.log(t('summaryUnread'));
-    process.exit(2);
+    say(t('summaryUnread'));
+    halt(2);
   }
 }
 /** @param {string} f */
-const rel = f => path.relative(ROOT, f).replace(/\\/g, '/');
+const rel = f => normalizeRel(path.relative(ROOT, f));
 
 // A local src is resolved against the page first, so `../app.js` still finds
 // the file the scan already read. Suffix matching stays as the fallback for
@@ -310,8 +397,10 @@ function namesForExternal(htmlFile, src) {
 /** @type {Map<string, Set<string>>} */
 const globalsFromFile = new Map();   // pathArg relPath -> Set(names)
 for (const f of sources.script) {
-  const src = readSource(f);
-  const a = analyse(parser.parse(src), src);
+  const src = readCapped(f);
+  if (src === null) continue;
+  const a = analyseSource(src, f);
+  if (!a) continue;
   globalsFromFile.set(rel(f), new Set([...a.definitions]));
 }
 
@@ -322,7 +411,8 @@ const notJudged = [];
 let pagesScanned = 0, inlineBlocks = 0;
 
 for (const f of sources.html) {
-  const src = readSource(f);
+  const src = readCapped(f);
+  if (src === null) continue;
   const blocks = scriptsFromHtml(src);
   const inline = blocks.filter(b => b.content !== undefined);
   if (inline.length === 0) continue;
@@ -345,7 +435,13 @@ for (const f of sources.html) {
   /** @type {Array<{ name: string, line: number }>} */
   const allCalls = [];
   for (const b of inline) {
-    const a = analyse(parser.parse(b.content ?? ''), b.content ?? '');
+    const a = analyseSource(b.content ?? '', f);
+    if (!a) {
+      // A skipped block may hold the only definition of a name. Judging the
+      // remaining calls would invent orphans, so the page stays unread.
+      unread.push('(inline script)');
+      continue;
+    }
     for (const d of a.definitions) own.add(d);
     for (const w of a.calls)
       allCalls.push({ ...w, line: w.line + (b.lineOffset ?? 0) });

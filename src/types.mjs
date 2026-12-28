@@ -70,6 +70,7 @@
  * @typedef {object} LoadedConfig
  * @property {string | null} file
  * @property {string[]} exclude
+ * @property {boolean} [excludeDefaults]
  * @property {Map<string, string>} mute
  * @property {(p: string) => boolean} isExcluded
  * @property {(id: string | undefined) => boolean} isMuted

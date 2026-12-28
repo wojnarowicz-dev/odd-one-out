@@ -16,10 +16,15 @@ import { makeFlag } from './args.mjs';
 import { t } from './lang.mjs';
 import { readSource, reportReadIssues, unreadCount } from './input.mjs';
 import { summaryOf, exitCodeFor } from './summary.mjs';
+import { compareRel, normalizeMatch, normalizeRel, quotePath } from './paths.mjs';
+import { halt, installFatalHandler, wantsMachineStdout } from './fatal.mjs';
+
+installFatalHandler();
 
 const argv = process.argv.slice(2);
-const DIR = argv[0];
-if (!DIR) process.exit(2);
+const dirArg = argv[0];
+if (!dirArg) halt(2);
+const DIR = dirArg;
 const flag = makeFlag(argv);
 const MINCONV = Number(flag('minconv', 3) ?? 3);   // how many migrations must hold the pattern for it to be a convention
 
@@ -126,23 +131,127 @@ function declaration(stmt) {
 // --- reading the migrations ---
 const { loadConfig } = await import('./config.mjs');
 const cfg = loadConfig(argv, DIR);
-const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql') && !cfg.isExcluded(path.join(DIR, f))).sort();
+
+const SKIP_SQL_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'fixtures', 'fixture', 'test', 'tests', '__tests__']);
+const MAX_SQL_DEPTH = 5;
+
+/**
+ * @param {string} name
+ * @returns {boolean}
+ */
+function isSqlName(name) {
+  return name.toLowerCase().endsWith('.sql');
+}
+
+/**
+ * Direct `*.sql` files in `dir`, the historical contract.
+ * @param {string} dir
+ * @returns {string[]}
+ */
+function sqlFilesIn(dir) {
+  /** @type {string[]} */
+  const out = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.isSymbolicLink() || !e.isFile() || !isSqlName(e.name)) continue;
+    if (cfg.isExcluded(path.join(dir, e.name))) continue;
+    out.push(e.name);
+  }
+  out.sort(compareRel);
+  return out;
+}
+
+/**
+ * Find migration folders under `root`, max depth 5. Never merges them.
+ * @param {string} root
+ * @returns {{ folders: string[], hintDir: string | null }}
+ */
+function discoverMigrationFolders(root) {
+  /** @type {string[]} */
+  const folders = [];
+  /** @type {string | null} */
+  let hintDir = null;
+  /**
+   * @param {string} dir
+   * @param {number} depth
+   */
+  const walk = (dir, depth) => {
+    if (depth > MAX_SQL_DEPTH) return;
+    /** @type {fs.Dirent[]} */
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    let hasSql = false;
+    for (const e of entries) {
+      if (e.isSymbolicLink()) continue;
+      const p = path.join(dir, e.name);
+      if (e.isFile() && isSqlName(e.name) && !cfg.isExcluded(p)) hasSql = true;
+    }
+    const rel = normalizeRel(path.relative(root, dir) || '.');
+    const match = normalizeMatch(rel);
+    if (hasSql && rel !== '.') {
+      if (hintDir === null) hintDir = rel;
+      if (match === 'migrations' || match.endsWith('/migrations')
+        || match === 'supabase/migrations' || match.endsWith('/supabase/migrations')) {
+        folders.push(rel);
+      }
+    }
+    if (depth === MAX_SQL_DEPTH) return;
+    for (const e of entries) {
+      if (e.isSymbolicLink() || !e.isDirectory()) continue;
+      if (SKIP_SQL_DIRS.has(e.name.toLowerCase())) continue;
+      const p = path.join(dir, e.name);
+      if (cfg.isExcluded(p)) continue;
+      walk(p, depth + 1);
+    }
+  };
+  walk(root, 0);
+  folders.sort(compareRel);
+  return { folders, hintDir };
+}
+
+let scanDir = DIR;
+let sqlHalt = false;
+const topLevel = sqlFilesIn(DIR);
+/** @type {string[]} */
+let files = topLevel;
+if (topLevel.length === 0) {
+  const found = discoverMigrationFolders(DIR);
+  if (found.folders.length === 1 && found.folders[0] !== undefined) {
+    scanDir = path.join(DIR, found.folders[0]);
+    process.stderr.write(t('sqlUsingNested', found.folders[0]) + '\n');
+    files = sqlFilesIn(scanDir);
+  } else if (found.folders.length > 1) {
+    process.stderr.write(t('sqlMultipleFolders') + '\n');
+    for (const folder of found.folders) {
+      process.stderr.write('  ' + quotePath(folder) + '\n');
+    }
+    process.exitCode = 2;
+    sqlHalt = true;
+  } else if (found.hintDir) {
+    process.stderr.write(t('sqlNestedHint', quotePath(found.hintDir)) + '\n');
+  }
+}
+if (!sqlHalt) {
 {
   const { noSourcesIn } = await import('./population.mjs');
   const missing = noSourcesIn(files.length, '.sql', DIR);
   if (missing) {
-    console.log(missing);
+    const say = wantsMachineStdout(argv) ? console.error : console.log;
+    say(missing);
     // NOTHING READ IS NOT A CLEAN RESULT. This branch said exactly that and
     // then exited 0, so a build pointed at a directory holding nothing of
     // this detector's kind was told the project was fine. The sentence was
     // right and the number contradicted it, and the number is the half a
     // build reads.
     const summary = summaryOf({ nothingRead: true });
-    console.log('');
-    console.log(t('summaryLine', summary.actionable, summary.explained,
+    say('');
+    say(t('summaryLine', summary.actionable, summary.explained,
       summary.notApplicable, summary.unreachable));
-    console.log(t('summaryUnread'));
-    process.exit(2);
+    say(t('summaryUnread'));
+    halt(2);
   }
 }
 /** @type {Array<{ file: string, acls: SqlAcl[] }>} */
@@ -150,12 +259,12 @@ const perFile = [];
 /** @type {Map<string, string>} */
 const declaredType = new Map();   // function name -> what it returns; a later declaration wins
 for (const f of files) {
-  const sql = readSource(path.join(DIR, f));
+  const sql = readSource(path.join(scanDir, f));
   /** @type {SqlAcl[]} */
   const acls = [];
   for (const st of statements(sql)) {
     const a = acl(st.text);
-    if (a) acls.push({ ...a, file: f, line: sql.slice(0, st.start).split('\n').length });
+    if (a) acls.push({ ...a, file: f, line: sql.slice(0, st.start).split(/\r?\n/).length });
     const d = declaration(st.text);
     if (d) declaredType.set(d.name, d.returns);
   }
@@ -346,3 +455,4 @@ if (both.length < MINCONV) {
 // One sentence if any source was not valid UTF-8. Printed last, so it is the
 // line left on screen rather than something scrolled past.
 reportReadIssues(rel);
+}

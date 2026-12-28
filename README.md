@@ -28,7 +28,7 @@ A leftover `persistDraft` call on a notes page exits `1`:
 # odd-one-out / js: a name called like a function, defined nowhere
 root=.
 pages with inline scripts=1  inline blocks=1  script files=0
-rule=orphan  exclusions=12 (defaults)
+rule=orphan  exclusions=20 (defaults)
 ORPHANS=1
 
 ## [1] persistDraft  —  index.html:21
@@ -218,7 +218,7 @@ npx odd-one-out js . --format sarif
 |---|---|
 | 0 | ran, and nothing new is actionable |
 | 1 | NEW deviations (with `--fail-on-state`: any at all) |
-| 2 | nothing was actionable and something could not be read, or the command line was wrong |
+| 2 | nothing was actionable and something could not be read, the command line was wrong, a parser package is missing, or an internal error occurred |
 
 ## Reference
 

@@ -19,10 +19,14 @@ import { t } from './lang.mjs';
 import { makeFlag } from './args.mjs';
 import { readSource, reportReadIssues, unreadCount } from './input.mjs';
 import { summaryOf, exitCodeFor } from './summary.mjs';
+import { halt, installFatalHandler, wantsMachineStdout } from './fatal.mjs';
+
+installFatalHandler();
 
 const argv = process.argv.slice(2);
-const ROOT = argv[0];
-if (!ROOT) process.exit(2);
+const rootArg = argv[0];
+if (!rootArg) halt(2);
+const ROOT = rootArg;
 const flag = makeFlag(argv);
 const MINVIA = Number(flag('minvia', 5) ?? 5);   // how many classes must go through the layer for it to be a convention
 const MAXODD = Number(flag('maxodd', 3) ?? 3);   // how many outliers we still report (more = this is not a divergence)
@@ -50,9 +54,10 @@ const cfg = loadConfig(argv, ROOT);
 function collectSources(dir, acc = { java: [], js: [] }) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
+    if (e.isSymbolicLink()) continue;
     if (cfg.isExcluded(p)) continue;
     if (e.isDirectory()) { collectSources(p, acc); continue; }
-    if (e.name.endsWith('.java')) acc.java.push(p);
+    if (e.name.toLowerCase().endsWith('.java')) acc.java.push(p);
     else if (/\.(js|mjs|cjs|ts|mts)$/i.test(e.name)) acc.js.push(p);
   }
   return acc;
@@ -60,22 +65,25 @@ function collectSources(dir, acc = { java: [], js: [] }) {
 
 const parser = await javaParser();
 const sources = collectSources(ROOT);
+sources.java.sort((a, b) => a.replace(/\\/g, '/').localeCompare(b.replace(/\\/g, '/')));
+sources.js.sort((a, b) => a.replace(/\\/g, '/').localeCompare(b.replace(/\\/g, '/')));
 {
   const { noSourcesIn } = await import('./population.mjs');
   const missing = noSourcesIn(sources.java.length + sources.js.length, '.java/.js/.ts', ROOT);
   if (missing) {
-    console.log(missing);
+    const say = wantsMachineStdout(argv) ? console.error : console.log;
+    say(missing);
     // NOTHING READ IS NOT A CLEAN RESULT. This branch said exactly that and
     // then exited 0, so a build pointed at a directory holding nothing of
     // this detector's kind was told the project was fine. The sentence was
     // right and the number contradicted it, and the number is the half a
     // build reads.
     const summary = summaryOf({ nothingRead: true });
-    console.log('');
-    console.log(t('summaryLine', summary.actionable, summary.explained,
+    say('');
+    say(t('summaryLine', summary.actionable, summary.explained,
       summary.notApplicable, summary.unreachable));
-    console.log(t('summaryUnread'));
-    process.exit(2);
+    say(t('summaryUnread'));
+    halt(2);
   }
 }
 

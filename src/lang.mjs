@@ -45,7 +45,15 @@ const S = {
   'usageExit0': { en: '  0   ran, and nothing new is actionable', pl: '  0   przebieglo, nic nowego do decyzji' },
   'usageExit1': { en: '  1   NEW deviations (with --fail-on-state: any at all)', pl: '  1   NOWE odchylenia (z --fail-on-state: jakiekolwiek)' },
   'usageExit2': { en: '  2   NOTHING was actionable AND something could not be read', pl: '  2   NIC nie bylo do decyzji, a czegos nie dalo sie odczytac' },
-  'usageExit2b': { en: '      (nothing of this kind found here, a file that will not parse)', pl: '      (nie znaleziono nic dla tego detektora, plik nie do sparsowania)' },
+  'usageExit2b': { en: '      (nothing of this kind found here, a file that will not parse, a missing parser package, an internal error)', pl: '      (nie znaleziono nic dla tego detektora, plik nie do sparsowania, brak pakietu parsera, blad wewnetrzny)' },
+  'missingParserDep': {
+    en: 'odd-one-out: a required parser package is missing. Run npm ci.',
+    pl: 'odd-one-out: brakuje wymaganego pakietu parsera. Uruchom npm ci.',
+  },
+  'internalError': {
+    en: 'odd-one-out: internal error: {0}',
+    pl: 'odd-one-out: blad wewnetrzny: {0}',
+  },
   'root': { en: 'root=', pl: 'root=' },
   'settings': { en: 'settings: ', pl: 'ustawienia: ' },
   'savedRun': { en: 'run snapshot saved: {0}  (findings: {1})', pl: 'zapis przebiegu: {0}  (zgloszen: {1})' },
@@ -191,6 +199,18 @@ const S = {
   'tooLittleDataHint': { en: '  Nothing is reported — the tool compares code to the rest of THIS project, and there is not enough of it yet. Come back when there are {0}.', pl: '  Nic nie zglaszam — narzedzie porownuje kod do reszty TEGO projektu, a jeszcze go za malo. Wroc, gdy bedzie ich {0}.' },
   'noSourcesFound': { en: 'No {0} files found in: {1}', pl: 'Nie znalazlem plikow {0} w: {1}' },
   'noSourcesHint': { en: '  Supported: Java (java, deps), JavaScript/TypeScript and HTML (js), SQL migrations (sql), Maven pom.xml (pom). Other languages are not read.', pl: '  Obslugiwane: Java (java, deps), JavaScript/TypeScript i HTML (js), migracje SQL (sql), pom.xml Mavena (pom). Innych jezykow nie czytam.' },
+  'sqlNestedHint': {
+    en: '  Nested SQL files were found in: {0}. Point sql at that directory, or at a parent that contains **/migrations/*.sql',
+    pl: '  Zagniezdzone pliki SQL sa w: {0}. Wskaz sql na ten katalog albo na katalog nadrzedny z **/migrations/*.sql',
+  },
+  'sqlUsingNested': {
+    en: 'using migrations folder: {0}',
+    pl: 'uzywam katalogu migracji: {0}',
+  },
+  'sqlMultipleFolders': {
+    en: 'multiple migrations folders found; refusing to merge them:',
+    pl: 'znaleziono kilka katalogow migracji; nie lacze ich w jeden schemat:',
+  },
 
   // ---------- finding sections ----------
   'javaWhatBody': {

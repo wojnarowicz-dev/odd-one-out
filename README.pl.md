@@ -28,7 +28,7 @@ Pozostałe wywołanie `persistDraft` na stronie z notatkami kończy się kodem `
 # odd-one-out / js: nazwa wolana jak funkcja, nigdzie niezdefiniowana
 root=.
 stron ze skryptami inline=1  blokow inline=1  plikow skryptowych=1
-regula=sierota  wykluczen=12 (domyslne)
+regula=sierota  wykluczen=20 (domyslne)
 SIEROT=1
 
 ## [1] persistDraft  —  index.html:21
@@ -172,7 +172,7 @@ npx odd-one-out js . --format sarif
 |---|---|
 | 0 | przebiegło, nic nowego do decyzji |
 | 1 | NOWE odchylenia (z `--fail-on-state`: jakiekolwiek) |
-| 2 | nic nie było do decyzji, a czegoś nie dało się odczytać, albo wiersz poleceń był zły |
+| 2 | nic nie było do decyzji, a czegoś nie dało się odczytać, wiersz poleceń był zły, brakuje pakietu parsera albo wystąpił błąd wewnętrzny |
 
 ## Dokumentacja
 
