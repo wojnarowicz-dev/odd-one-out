@@ -147,7 +147,9 @@ const S = {
   'initExistsHint': { en: 'Re-run with --force to overwrite it, or --dry-run to print the workflow.', pl: 'Uruchom ponownie z --force, zeby nadpisac, albo z --dry-run, zeby wypisac workflow.' },
   'initWriteFailed': { en: 'Could not write {0}: {1}', pl: 'Nie udalo sie zapisac {0}: {1}' },
   'initDetected': { en: 'Detected: {0}', pl: 'Wykryto: {0}' },
+  'initDetectedNone': { en: 'none', pl: 'brak' },
   'initWrote': { en: 'Wrote {0}', pl: 'Zapisano {0}' },
+  'initSymlink': { en: 'Refusing to write through a symbolic link: {0}', pl: 'Odmawiam zapisu przez dowiazanie: {0}' },
   'optPomNote': { en: '(the tree must come from THE SAME pom.xml revision and profile set)', pl: '(drzewo musi pochodzic z TEJ SAMEJ rewizji pom.xml i tego samego zestawu profili)' },
   // ---------- input validation ----------
   'configUnreadable': {

@@ -5,13 +5,14 @@
 // the command exists only when somebody types it.
 //
 // THE INSPECT STEP IS READ-ONLY. Layout detection walks the tree and records
-// which detectors have something to read. It does not create `.github/` and
-// it does not touch an existing workflow. `--dry-run` stops after printing
-// the YAML. A write happens only after that, and only when the destination
-// is missing or `--force` was given.
+// which detectors have something they can actually read. It does not create
+// `.github/` and it does not touch an existing workflow. `--dry-run` stops
+// after printing the YAML. A write happens only after that, and only when the
+// destination is missing or `--force` was given.
 import fs from 'node:fs';
 import path from 'node:path';
 import { t } from './lang.mjs';
+import { loadConfig } from './config.mjs';
 
 export const CHECKOUT_SHA = 'd23441a48e516b6c34aea4fa41551a30e30af803';
 export const SETUP_NODE_SHA = '249970729cb0ef3589644e2896645e5dc5ba9c38';
@@ -22,9 +23,14 @@ const SKIP_DIRS = new Set([
   '.odd-one-out', 'vendor', '.next', '.nuxt', '.cache',
 ]);
 
-const JS_EXT = new Set(['.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.mts', '.html']);
+// These are the extensions the detectors themselves collect. `.jsx` / `.tsx`
+// and `package.json` are not among them, so counting those would emit a scan
+// that exits 2.
+const JS_HTML = /\.html?$/i;
+const JS_SCRIPT = /\.(js|mjs|cjs|ts|mts)$/i;
 const WALK_FILE_CAP = 8000;
 const WALK_DEPTH_CAP = 12;
+const PREFERRED_SQL = ['supabase/migrations', 'migrations', 'db/migrations'];
 
 function toPosix(p) {
   return p.split(path.sep).join('/');
@@ -46,7 +52,7 @@ function parseArgs(argv) {
   return { dryRun, force, dir: dir || '.' };
 }
 
-function walk(root, visit, state, dir = root, depth = 0) {
+function walk(root, visit, state, cfg, dir = root, depth = 0) {
   if (depth > WALK_DEPTH_CAP || state.files >= WALK_FILE_CAP) return;
   let entries;
   try {
@@ -58,9 +64,10 @@ function walk(root, visit, state, dir = root, depth = 0) {
     if (state.files >= WALK_FILE_CAP) return;
     const full = path.join(dir, entry.name);
     if (entry.isSymbolicLink()) continue;
+    if (cfg.isExcluded(full)) continue;
     if (entry.isDirectory()) {
       if (SKIP_DIRS.has(entry.name)) continue;
-      walk(root, visit, state, full, depth + 1);
+      walk(root, visit, state, cfg, full, depth + 1);
       continue;
     }
     if (!entry.isFile()) continue;
@@ -69,88 +76,83 @@ function walk(root, visit, state, dir = root, depth = 0) {
   }
 }
 
+function relDir(root, file) {
+  const rel = toPosix(path.relative(root, path.dirname(file)));
+  return rel === '' ? '.' : rel;
+}
+
+function underJavaSrc(root, file) {
+  const rel = toPosix(path.relative(root, file));
+  return rel === 'src/main/java' || rel.startsWith('src/main/java/');
+}
+
 /** Read-only layout detection for the detectors this build ships. */
 export function inspectProject(root) {
+  const cfg = loadConfig([], root);
   const found = {
     js: false,
+    jsScripts: false,
     java: false,
-    sql: false,
+    javaInSrc: false,
+    sqlDirs: new Set(),
     pom: false,
-    javaDir: null,
-    sqlDir: null,
   };
 
-  const preferredJava = path.join(root, 'src', 'main', 'java');
-  if (fs.existsSync(preferredJava) && fs.statSync(preferredJava).isDirectory()) {
-    found.javaDir = 'src/main/java';
-  }
-  const preferredSql = [
-    path.join('supabase', 'migrations'),
-    'migrations',
-    path.join('db', 'migrations'),
-  ];
-  for (const rel of preferredSql) {
-    const full = path.join(root, rel);
-    if (fs.existsSync(full) && fs.statSync(full).isDirectory()) {
-      found.sqlDir = toPosix(rel);
-      break;
-    }
-  }
-
   walk(root, (full, name) => {
-    const ext = path.extname(name).toLowerCase();
-    if (JS_EXT.has(ext) || name === 'package.json') found.js = true;
-    if (ext === '.java') {
+    if (JS_HTML.test(name) || JS_SCRIPT.test(name)) found.js = true;
+    if (JS_SCRIPT.test(name)) found.jsScripts = true;
+    if (name.endsWith('.java')) {
       found.java = true;
-      if (!found.javaDir) found.javaDir = '.';
+      if (underJavaSrc(root, full)) found.javaInSrc = true;
     }
-    if (ext === '.sql') {
-      found.sql = true;
-      if (!found.sqlDir) found.sqlDir = '.';
-    }
+    // The SQL detector reads only top-level `.sql` files in the directory it
+    // is given, so the parent of each readable file is the scan path.
+    if (name.endsWith('.sql')) found.sqlDirs.add(relDir(root, full));
     if (name === 'pom.xml') found.pom = true;
-  }, { files: 0 });
+  }, { files: 0 }, cfg);
 
-  if (found.javaDir === 'src/main/java') found.java = true;
-  if (found.sqlDir && found.sqlDir !== '.') found.sql = true;
-
+  const sqlDir = pickSqlDir(found.sqlDirs);
   const detectors = [];
   if (found.js) detectors.push('js');
   if (found.java) detectors.push('java');
-  if (found.java || found.js) detectors.push('deps');
-  if (found.sql) detectors.push('sql');
-  if (detectors.length === 0) detectors.push('js');
+  if (found.java || found.jsScripts) detectors.push('deps');
+  if (sqlDir) detectors.push('sql');
 
   return {
     js: found.js,
+    jsScripts: found.jsScripts,
     java: found.java,
-    sql: found.sql,
+    sql: Boolean(sqlDir),
     pom: found.pom,
-    javaDir: found.javaDir || '.',
-    sqlDir: found.sqlDir || '.',
+    javaDir: found.javaInSrc ? 'src/main/java' : '.',
+    sqlDir: sqlDir || '.',
     detectors,
   };
 }
 
+function pickSqlDir(sqlDirs) {
+  if (sqlDirs.size === 0) return null;
+  for (const preferred of PREFERRED_SQL) {
+    if (sqlDirs.has(preferred)) return preferred;
+  }
+  if (sqlDirs.has('.')) return '.';
+  return [...sqlDirs].sort()[0];
+}
+
 function scanSteps(layout) {
   const steps = [];
-  if (layout.detectors.includes('js')) {
-    steps.push('      - name: Scan JavaScript and TypeScript');
-    steps.push('        run: npx --yes odd-one-out js .');
-  }
-  if (layout.detectors.includes('java')) {
-    steps.push('      - name: Scan Java call pairs');
-    steps.push('        run: npx --yes odd-one-out java ' + layout.javaDir);
-  }
+  const add = (detector, scanPath) => {
+    steps.push('      - uses: wojnarowicz-dev/odd-one-out@master');
+    steps.push('        with:');
+    steps.push('          detector: ' + detector);
+    steps.push('          path: ' + scanPath);
+  };
+  if (layout.detectors.includes('js')) add('js', '.');
+  if (layout.detectors.includes('java')) add('java', layout.javaDir);
   if (layout.detectors.includes('deps')) {
-    const depsPath = layout.java && !layout.js ? layout.javaDir : '.';
-    steps.push('      - name: Scan shared-layer bypasses');
-    steps.push('        run: npx --yes odd-one-out deps ' + depsPath);
+    add('deps', layout.java && !layout.jsScripts ? layout.javaDir : '.');
   }
-  if (layout.detectors.includes('sql')) {
-    steps.push('      - name: Scan SQL migrations');
-    steps.push('        run: npx --yes odd-one-out sql ' + layout.sqlDir);
-  }
+  if (layout.detectors.includes('sql')) add('sql', layout.sqlDir);
   return steps;
 }
 
@@ -208,6 +210,32 @@ function requireProjectDir(dirArg) {
   return root;
 }
 
+function lstatOrNull(p) {
+  try {
+    return fs.lstatSync(p);
+  } catch (e) {
+    if (e.code === 'ENOENT') return null;
+    throw e;
+  }
+}
+
+/** Refuse a write that would follow a symlink out of the project. */
+function symlinkOnWritePath(root) {
+  const parts = ['.github', 'workflows', 'odd-one-out.yml'];
+  let cur = root;
+  for (const part of parts) {
+    cur = path.join(cur, part);
+    const st = lstatOrNull(cur);
+    if (!st) return null;
+    if (st.isSymbolicLink()) return cur;
+  }
+  return null;
+}
+
+function destinationExists(dest) {
+  return lstatOrNull(dest) !== null;
+}
+
 /**
  * Run `odd-one-out init`. Returns the process exit code.
  * `--dry-run` prints YAML to stdout and writes nothing.
@@ -231,7 +259,13 @@ export function runInit(argv) {
     return 0;
   }
 
-  if (fs.existsSync(dest) && !parsed.force) {
+  const linked = symlinkOnWritePath(root);
+  if (linked) {
+    console.error(t('initSymlink', toPosix(path.relative(root, linked) || linked)));
+    return 2;
+  }
+
+  if (destinationExists(dest) && !parsed.force) {
     console.error(t('initExists', '.github/workflows/odd-one-out.yml'));
     console.error(t('initExistsHint'));
     return 2;
@@ -245,7 +279,7 @@ export function runInit(argv) {
     return 2;
   }
 
-  console.log(t('initDetected', layout.detectors.join(', ')));
+  console.log(t('initDetected', layout.detectors.length ? layout.detectors.join(', ') : t('initDetectedNone')));
   console.log(t('initWrote', '.github/workflows/odd-one-out.yml'));
   return 0;
 }

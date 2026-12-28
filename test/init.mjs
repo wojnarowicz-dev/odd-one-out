@@ -60,6 +60,10 @@ function assertPinnedWorkflow(yaml, label) {
     label + ': generated YAML must pin actions/checkout to ' + CHECKOUT_SHA);
   assert.ok(yaml.includes(SETUP_NODE_SHA),
     label + ': generated YAML must pin actions/setup-node to ' + SETUP_NODE_SHA);
+  assert.ok(yaml.includes('wojnarowicz-dev/odd-one-out@master'),
+    label + ': generated YAML must run the pinned-checkout Action, not an unpinned package download');
+  assert.equal(yaml.includes('npx '), false,
+    label + ': generated YAML must not invoke npx');
   assert.equal(CHECKOUT_SHA.length, 40);
   assert.equal(SETUP_NODE_SHA.length, 40);
 }
@@ -130,7 +134,100 @@ try {
       'commands/odd-one-out-init.md must not mention npx');
     assert.match(command, /confirm/i,
       'the slash command must write the workflow only after the user confirms');
+    assert.match(command, /<target>\/\.github\/workflows\/odd-one-out\.yml/,
+      'the slash command must name the workflow under the chosen target path');
     console.log('  PASS  commands/odd-one-out-init.md runs the bundled CLI with zero npx');
+  }
+
+  {
+    const dir = path.join(TMP, 'html-only');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'page.html'),
+      '<script>function save() {} save();</script>\n', 'utf8');
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.stdout, /detector: js/);
+    assert.doesNotMatch(r.stdout, /detector: deps/,
+      'HTML-only projects must not get a deps scan');
+    console.log('  PASS  HTML-only layout scans js and skips deps');
+  }
+
+  {
+    const dir = path.join(TMP, 'jsx-only');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'App.jsx'), 'export default function App() {}\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'package.json'), '{}\n', 'utf8');
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.doesNotMatch(r.stdout, /detector: js/,
+      '.jsx and package.json are not read by the js detector');
+    assert.doesNotMatch(r.stdout, /detector: deps/);
+    console.log('  PASS  unread JS inputs do not enable js or deps');
+  }
+
+  {
+    const dir = path.join(TMP, 'empty-java');
+    fs.mkdirSync(path.join(dir, 'src', 'main', 'java'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'page.html'), '<p>ok</p>\n', 'utf8');
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.doesNotMatch(r.stdout, /detector: java/,
+      'an empty src/main/java must not enable the java scan');
+    console.log('  PASS  empty Java source directory does not enable java');
+  }
+
+  {
+    const dir = path.join(TMP, 'nested-sql');
+    fs.mkdirSync(path.join(dir, 'db', 'migrate'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'db', 'migrate', '001.sql'), 'select 1;\n', 'utf8');
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.stdout, /detector: sql/);
+    assert.match(r.stdout, /path: db\/migrate/);
+    console.log('  PASS  nested SQL is scanned in the directory that holds the files');
+  }
+
+  {
+    const dir = path.join(TMP, 'empty-sql');
+    fs.mkdirSync(path.join(dir, 'supabase', 'migrations'), { recursive: true });
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.doesNotMatch(r.stdout, /detector: sql/,
+      'an empty migrations directory must not enable sql');
+    console.log('  PASS  empty migrations directory does not enable sql');
+  }
+
+  {
+    const dir = path.join(TMP, 'java-tests-only');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'AppTest.java'), 'class AppTest {}\n', 'utf8');
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.doesNotMatch(r.stdout, /detector: java/,
+      'default-excluded *Test.java files must not enable java');
+    console.log('  PASS  default Java test excludes are honoured');
+  }
+
+  {
+    const dir = path.join(TMP, 'symlink-write');
+    const outside = path.join(TMP, 'outside-github');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(outside, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'page.html'), '<p>ok</p>\n', 'utf8');
+    let linked = false;
+    try {
+      fs.symlinkSync(outside, path.join(dir, '.github'));
+      linked = true;
+    } catch (err) {
+      console.log('  SKIP  symlink write refusal (' + (err && err.code ? err.code : err) + ')');
+    }
+    if (linked) {
+      const r = run(['init', '--lang', 'en'], dir);
+      assert.notEqual(r.status, 0, 'init must refuse to write through a symlinked .github');
+      assert.equal(fs.existsSync(path.join(outside, 'workflows', 'odd-one-out.yml')), false,
+        'init must not create a workflow outside the project');
+      console.log('  PASS  write refuses a symlinked .github directory');
+    }
   }
 } finally {
   fs.rmSync(TMP, { recursive: true, force: true });
