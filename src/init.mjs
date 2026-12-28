@@ -18,18 +18,11 @@ export const CHECKOUT_SHA = 'd23441a48e516b6c34aea4fa41551a30e30af803';
 export const SETUP_NODE_SHA = '249970729cb0ef3589644e2896645e5dc5ba9c38';
 export const WORKFLOW_REL = path.join('.github', 'workflows', 'odd-one-out.yml');
 
-const SKIP_DIRS = new Set([
-  '.git', 'node_modules', 'dist', 'build', 'coverage', 'target', 'out',
-  '.odd-one-out', 'vendor', '.next', '.nuxt', '.cache',
-]);
-
 // These are the extensions the detectors themselves collect. `.jsx` / `.tsx`
 // and `package.json` are not among them, so counting those would emit a scan
 // that exits 2.
 const JS_HTML = /\.html?$/i;
 const JS_SCRIPT = /\.(js|mjs|cjs|ts|mts)$/i;
-const WALK_FILE_CAP = 8000;
-const WALK_DEPTH_CAP = 12;
 const PREFERRED_SQL = ['supabase/migrations', 'migrations', 'db/migrations'];
 
 function toPosix(p) {
@@ -52,8 +45,17 @@ function parseArgs(argv) {
   return { dryRun, force, dir: dir || '.' };
 }
 
-function walk(root, visit, state, cfg, dir = root, depth = 0) {
-  if (depth > WALK_DEPTH_CAP || state.files >= WALK_FILE_CAP) return;
+function withProjectCwd(root, fn) {
+  const prev = process.cwd();
+  process.chdir(root);
+  try {
+    return fn();
+  } finally {
+    process.chdir(prev);
+  }
+}
+
+function walk(visit, dir = '.') {
   let entries;
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -61,73 +63,109 @@ function walk(root, visit, state, cfg, dir = root, depth = 0) {
     return;
   }
   for (const entry of entries) {
-    if (state.files >= WALK_FILE_CAP) return;
-    const full = path.join(dir, entry.name);
+    const rel = dir === '.' ? entry.name : path.join(dir, entry.name);
     if (entry.isSymbolicLink()) continue;
-    if (cfg.isExcluded(full)) continue;
     if (entry.isDirectory()) {
-      if (SKIP_DIRS.has(entry.name)) continue;
-      walk(root, visit, state, cfg, full, depth + 1);
+      // `.git` is never a detector source. Other directories follow the same
+      // exclude rules as the detectors, including excludeDefaults: false.
+      if (entry.name === '.git') continue;
+      walk(visit, rel);
       continue;
     }
     if (!entry.isFile()) continue;
-    state.files++;
-    visit(full, entry.name);
+    visit(toPosix(rel), entry.name);
   }
 }
 
-function relDir(root, file) {
-  const rel = toPosix(path.relative(root, path.dirname(file)));
-  return rel === '' ? '.' : rel;
+function underDir(file, dir) {
+  return dir === '.' || file === dir || file.startsWith(dir + '/');
 }
 
-function underJavaSrc(root, file) {
-  const rel = toPosix(path.relative(root, file));
-  return rel === 'src/main/java' || rel.startsWith('src/main/java/');
+// Detectors start at the scan path and skip a directory or file when
+// `isExcluded` matches the relative path they joined. A file is readable only
+// when every segment from that scan path down to the file is allowed.
+function visibleTo(cfg, scanPath, file) {
+  if (!underDir(file, scanPath)) return false;
+  const rest = scanPath === '.' ? file : file.slice(scanPath.length + 1);
+  if (!rest) return false;
+  let cur = scanPath === '.' ? '' : scanPath;
+  for (const part of rest.split('/')) {
+    cur = cur ? cur + '/' + part : part;
+    if (cfg.isExcluded(cur)) return false;
+  }
+  return true;
 }
 
 /** Read-only layout detection for the detectors this build ships. */
 export function inspectProject(root) {
-  const cfg = loadConfig([], root);
-  const found = {
-    js: false,
-    jsScripts: false,
-    java: false,
-    javaInSrc: false,
-    sqlDirs: new Set(),
-    pom: false,
-  };
+  return withProjectCwd(root, () => {
+    const files = [];
+    walk((rel, name) => files.push({ rel, name }));
 
-  walk(root, (full, name) => {
-    if (JS_HTML.test(name) || JS_SCRIPT.test(name)) found.js = true;
-    if (JS_SCRIPT.test(name)) found.jsScripts = true;
-    if (name.endsWith('.java')) {
-      found.java = true;
-      if (underJavaSrc(root, full)) found.javaInSrc = true;
+    // The Action runs each detector with a relative path from the project
+    // root, so config lookup and excludes must use that same view. cwd is the
+    // project during this inspect, matching CI's fallback to the checkout.
+    const jsCfg = loadConfig([], '.');
+    const depsRootCfg = loadConfig([], '.');
+    let js = false;
+    let jsScripts = false;
+    for (const file of files) {
+      if ((JS_HTML.test(file.name) || JS_SCRIPT.test(file.name)) && visibleTo(jsCfg, '.', file.rel)) {
+        js = true;
+      }
+      if (JS_SCRIPT.test(file.name) && visibleTo(depsRootCfg, '.', file.rel)) jsScripts = true;
     }
-    // The SQL detector reads only top-level `.sql` files in the directory it
-    // is given, so the parent of each readable file is the scan path.
-    if (name.endsWith('.sql')) found.sqlDirs.add(relDir(root, full));
-    if (name === 'pom.xml') found.pom = true;
-  }, { files: 0 }, cfg);
 
-  const sqlDir = pickSqlDir(found.sqlDirs);
-  const detectors = [];
-  if (found.js) detectors.push('js');
-  if (found.java) detectors.push('java');
-  if (found.java || found.jsScripts) detectors.push('deps');
-  if (sqlDir) detectors.push('sql');
+    const javaSrc = 'src/main/java';
+    const javaSrcCfg = fs.existsSync(javaSrc) ? loadConfig([], javaSrc) : null;
+    const javaRootCfg = loadConfig([], '.');
+    const javaInSrc = Boolean(javaSrcCfg) && files.some(file =>
+      file.name.endsWith('.java') && visibleTo(javaSrcCfg, javaSrc, file.rel));
+    const javaAtRoot = files.some(file =>
+      file.name.endsWith('.java') && visibleTo(javaRootCfg, '.', file.rel));
+    const java = javaInSrc || javaAtRoot;
+    const javaDir = javaInSrc ? javaSrc : '.';
 
-  return {
-    js: found.js,
-    jsScripts: found.jsScripts,
-    java: found.java,
-    sql: Boolean(sqlDir),
-    pom: found.pom,
-    javaDir: found.javaInSrc ? 'src/main/java' : '.',
-    sqlDir: sqlDir || '.',
-    detectors,
-  };
+    const depsJavaCfg = javaDir === '.' ? depsRootCfg : loadConfig([], javaDir);
+    const depsJava = files.some(file =>
+      file.name.endsWith('.java') && visibleTo(depsJavaCfg, javaDir, file.rel));
+    const deps = depsJava || jsScripts;
+
+    const sqlDirs = new Set();
+    const sqlDirCandidates = new Set();
+    for (const file of files) {
+      if (file.name.endsWith('.sql')) sqlDirCandidates.add(relDir(file.rel));
+    }
+    for (const dir of sqlDirCandidates) {
+      const cfg = loadConfig([], dir);
+      // SQL reads only the top-level files of the directory it is given.
+      const hit = files.some(file =>
+        file.name.endsWith('.sql') && relDir(file.rel) === dir && !cfg.isExcluded(file.rel));
+      if (hit) sqlDirs.add(dir);
+    }
+
+    const sqlDir = pickSqlDir(sqlDirs);
+    const detectors = [];
+    if (js) detectors.push('js');
+    if (java) detectors.push('java');
+    if (deps) detectors.push('deps');
+    if (sqlDir) detectors.push('sql');
+
+    return {
+      js,
+      jsScripts,
+      java,
+      sql: Boolean(sqlDir),
+      javaDir,
+      sqlDir: sqlDir || '.',
+      detectors,
+    };
+  });
+}
+
+function relDir(file) {
+  const dir = path.posix.dirname(file);
+  return dir === '.' ? '.' : dir;
 }
 
 function pickSqlDir(sqlDirs) {
@@ -259,19 +297,19 @@ export function runInit(argv) {
     return 0;
   }
 
-  const linked = symlinkOnWritePath(root);
-  if (linked) {
-    console.error(t('initSymlink', toPosix(path.relative(root, linked) || linked)));
-    return 2;
-  }
-
-  if (destinationExists(dest) && !parsed.force) {
-    console.error(t('initExists', '.github/workflows/odd-one-out.yml'));
-    console.error(t('initExistsHint'));
-    return 2;
-  }
-
   try {
+    const linked = symlinkOnWritePath(root);
+    if (linked) {
+      console.error(t('initSymlink', toPosix(path.relative(root, linked) || linked)));
+      return 2;
+    }
+
+    if (destinationExists(dest) && !parsed.force) {
+      console.error(t('initExists', '.github/workflows/odd-one-out.yml'));
+      console.error(t('initExistsHint'));
+      return 2;
+    }
+
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, yaml, 'utf8');
   } catch (e) {

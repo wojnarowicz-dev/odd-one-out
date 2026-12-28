@@ -229,6 +229,101 @@ try {
       console.log('  PASS  write refuses a symlinked .github directory');
     }
   }
+
+  {
+    const parent = path.join(TMP, 'build');
+    const dir = path.join(parent, 'ancestor-build');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'page.html'),
+      '<script>function save() {} save();</script>\n', 'utf8');
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.stdout, /detector: js/,
+      'an ancestor directory named build must not hide readable sources');
+    console.log('  PASS  ancestor build directory does not exclude the project');
+  }
+
+  {
+    const dir = path.join(TMP, 'relative-exclude');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, '.odd-one-out.json'),
+      JSON.stringify({ exclude: ['secret.js'] }) + '\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'secret.js'), 'function hidden() {}\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'page.html'),
+      '<script>function save() {} save();</script>\n', 'utf8');
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.stdout, /detector: js/,
+      'a relative custom exclude must not hide other readable sources');
+    const only = path.join(TMP, 'relative-exclude-only');
+    fs.mkdirSync(only, { recursive: true });
+    fs.writeFileSync(path.join(only, '.odd-one-out.json'),
+      JSON.stringify({ exclude: ['secret.js'] }) + '\n', 'utf8');
+    fs.writeFileSync(path.join(only, 'secret.js'), 'function hidden() {}\n', 'utf8');
+    const skipped = run(['init', '--dry-run', '--lang', 'en'], only);
+    assert.equal(skipped.status, 0, skipped.out);
+    assert.doesNotMatch(skipped.stdout, /detector: js/,
+      'a relative custom exclude must hide the file the CI scan will skip');
+    assert.doesNotMatch(skipped.stdout, /detector: deps/);
+    console.log('  PASS  relative custom excludes match detector paths');
+  }
+
+  {
+    const dir = path.join(TMP, 'scan-dir-config');
+    fs.mkdirSync(path.join(dir, 'src', 'main', 'java'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'main', 'java', 'AppTest.java'),
+      'class AppTest {}\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'src', 'main', 'java', '.odd-one-out.json'),
+      JSON.stringify({ excludeDefaults: false }) + '\n', 'utf8');
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.stdout, /detector: java/,
+      'java must load .odd-one-out.json from the scan directory first');
+    assert.match(r.stdout, /path: src\/main\/java/);
+    console.log('  PASS  scan-directory config is honoured for java');
+  }
+
+  {
+    const dir = path.join(TMP, 'defaults-off-dist');
+    fs.mkdirSync(path.join(dir, 'dist'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.odd-one-out.json'),
+      JSON.stringify({ excludeDefaults: false }) + '\n', 'utf8');
+    fs.writeFileSync(path.join(dir, 'dist', 'app.js'), 'function boot() {}\n', 'utf8');
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.stdout, /detector: js/,
+      'excludeDefaults: false must let init see sources under dist');
+    assert.match(r.stdout, /detector: deps/);
+    console.log('  PASS  excludeDefaults false reads sources under dist');
+  }
+
+  {
+    const dir = path.join(TMP, 'deep-source');
+    let nest = dir;
+    for (let i = 0; i < 13; i++) nest = path.join(nest, 'd' + i);
+    fs.mkdirSync(nest, { recursive: true });
+    fs.writeFileSync(path.join(nest, 'page.html'),
+      '<script>function save() {} save();</script>\n', 'utf8');
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.stdout, /detector: js/,
+      'sources deeper than twelve directories must still enable js');
+    console.log('  PASS  walk has no depth cap that hides readable sources');
+  }
+
+  {
+    const dir = path.join(TMP, 'github-file');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'page.html'), '<p>ok</p>\n', 'utf8');
+    fs.writeFileSync(path.join(dir, '.github'), 'not a directory\n', 'utf8');
+    const r = run(['init', '--lang', 'en'], dir);
+    assert.equal(r.status, 2, 'a file at .github must exit 2, got ' + r.status + '\n' + r.out);
+    assert.match(r.out, /Could not write/,
+      'a blocked destination must report a write failure');
+    assert.equal(r.out.includes('    at '), false,
+      'a blocked destination must not crash with an uncaught stack');
+    console.log('  PASS  .github as a file exits 2 without crashing');
+  }
 } finally {
   fs.rmSync(TMP, { recursive: true, force: true });
 }
