@@ -117,3 +117,12 @@ event        # part of `event_trigger`, the same kind of type name
 # --- parts of the --fail-on-state flag name; a flag name is not prose
 fail         # `--fail-on-state` — the switch name, as it is typed
 state        # the same name, the other half
+
+# --- init: command name, flags, and GitHub Actions vocabulary printed verbatim
+init
+force        # `--force` — the switch name, as it is typed
+dry          # `--dry-run` — the switch name, as it is typed
+run          # the other half of `--dry-run`
+workflow
+GitHub
+Actions

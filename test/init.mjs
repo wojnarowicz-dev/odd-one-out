@@ -1,0 +1,137 @@
+// odd-one-out — `init` writes a workflow, and only when asked.
+//
+// The command inspects a project and emits a GitHub Actions file. A dry run
+// that still writes, or a write that silently replaces an existing workflow,
+// would be worse than having no init at all. These checks run the CLI in a
+// temporary directory so a failure cannot touch this repository.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.join(HERE, '..');
+const CLI = path.join(ROOT, 'bin', 'odd-one-out.mjs');
+const COMMAND = path.join(ROOT, 'commands', 'odd-one-out-init.md');
+const CHECKOUT_SHA = 'd23441a48e516b6c34aea4fa41551a30e30af803';
+const SETUP_NODE_SHA = '249970729cb0ef3589644e2896645e5dc5ba9c38';
+const WORKFLOW_REL = path.join('.github', 'workflows', 'odd-one-out.yml');
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ooo-init-'));
+
+function run(args, cwd) {
+  const r = spawnSync(process.execPath, [CLI, ...args], {
+    cwd,
+    encoding: 'utf8',
+    timeout: 15000,
+  });
+  return {
+    status: r.status,
+    stdout: r.stdout || '',
+    stderr: r.stderr || '',
+    out: (r.stdout || '') + (r.stderr || ''),
+  };
+}
+
+function makeProject(name) {
+  const dir = path.join(TMP, name);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'page.html'),
+    '<script>function save() {} save();</script>\n', 'utf8');
+  fs.mkdirSync(path.join(dir, 'src', 'main', 'java'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'main', 'java', 'App.java'),
+    'class App {}\n', 'utf8');
+  fs.mkdirSync(path.join(dir, 'supabase', 'migrations'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'supabase', 'migrations', '0001_init.sql'),
+    'select 1;\n', 'utf8');
+  return dir;
+}
+
+function workflowPath(dir) {
+  return path.join(dir, WORKFLOW_REL);
+}
+
+function assertPinnedWorkflow(yaml, label) {
+  assert.match(yaml, /permissions:/, label + ': generated YAML must declare permissions');
+  assert.match(yaml, /contents:\s*read/, label + ': generated YAML must keep contents: read');
+  assert.ok(yaml.includes(CHECKOUT_SHA),
+    label + ': generated YAML must pin actions/checkout to ' + CHECKOUT_SHA);
+  assert.ok(yaml.includes(SETUP_NODE_SHA),
+    label + ': generated YAML must pin actions/setup-node to ' + SETUP_NODE_SHA);
+  assert.equal(CHECKOUT_SHA.length, 40);
+  assert.equal(SETUP_NODE_SHA.length, 40);
+}
+
+console.log('odd-one-out — init');
+
+try {
+  {
+    const dir = makeProject('dry-run');
+    const dest = workflowPath(dir);
+    const r = run(['init', '--dry-run', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, '--dry-run must exit 0, got ' + r.status + '\n' + r.out);
+    assert.equal(fs.existsSync(dest), false, '--dry-run must not write ' + WORKFLOW_REL);
+    assert.equal(fs.existsSync(path.join(dir, '.github')), false,
+      '--dry-run must not create .github');
+    assertPinnedWorkflow(r.stdout, '--dry-run');
+    console.log('  PASS  --dry-run prints pinned YAML and writes nothing');
+  }
+
+  {
+    const dir = makeProject('fresh');
+    const dest = workflowPath(dir);
+    const r = run(['init', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, 'fresh init must exit 0, got ' + r.status + '\n' + r.out);
+    assert.ok(fs.existsSync(dest), 'fresh init must write ' + dest);
+    const yaml = fs.readFileSync(dest, 'utf8');
+    assertPinnedWorkflow(yaml, 'fresh write');
+    assert.match(yaml, /js\b/, 'a project with HTML/JS must scan js');
+    console.log('  PASS  fresh init writes the workflow in a temp directory');
+  }
+
+  {
+    const dir = makeProject('refuse');
+    const dest = workflowPath(dir);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    const sentinel = 'name: keep-me\n';
+    fs.writeFileSync(dest, sentinel, 'utf8');
+    const r = run(['init', '--lang', 'en'], dir);
+    assert.notEqual(r.status, 0, 'init must refuse to overwrite without --force');
+    assert.equal(fs.readFileSync(dest, 'utf8'), sentinel,
+      'refused init must leave the existing workflow unchanged');
+    assert.match(r.out, /--force/,
+      'the refusal must tell the user that --force overwrites');
+    console.log('  PASS  existing workflow is refused without --force');
+  }
+
+  {
+    const dir = makeProject('force');
+    const dest = workflowPath(dir);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, 'name: replace-me\n', 'utf8');
+    const r = run(['init', '--force', '--lang', 'en'], dir);
+    assert.equal(r.status, 0, '--force must exit 0, got ' + r.status + '\n' + r.out);
+    const yaml = fs.readFileSync(dest, 'utf8');
+    assert.notEqual(yaml, 'name: replace-me\n', '--force must overwrite the existing workflow');
+    assertPinnedWorkflow(yaml, '--force');
+    console.log('  PASS  --force overwrites the existing workflow');
+  }
+
+  {
+    assert.ok(fs.existsSync(COMMAND), 'commands/odd-one-out-init.md must exist');
+    const command = fs.readFileSync(COMMAND, 'utf8');
+    assert.ok(command.trim().length > 0, 'commands/odd-one-out-init.md must be non-empty');
+    assert.match(command,
+      /node "\$\{CLAUDE_PLUGIN_ROOT\}\/bin\/odd-one-out\.mjs" init --dry-run/,
+      'the slash command must preview with the bundled CLI');
+    assert.equal(command.includes('npx'), false,
+      'commands/odd-one-out-init.md must not mention npx');
+    assert.match(command, /confirm/i,
+      'the slash command must write the workflow only after the user confirms');
+    console.log('  PASS  commands/odd-one-out-init.md runs the bundled CLI with zero npx');
+  }
+} finally {
+  fs.rmSync(TMP, { recursive: true, force: true });
+}

@@ -95,6 +95,8 @@ jobs:
       - uses: wojnarowicz-dev/odd-one-out@master
 ```
 
+Optional: `odd-one-out init` writes `.github/workflows/odd-one-out.yml` after inspecting the project. `--dry-run` prints the workflow and writes nothing. In Claude Code, `/odd-one-out-init` shows that preview and writes the file only after you confirm.
+
 <details>
 <summary>Code Scanning (upload SARIF)</summary>
 
