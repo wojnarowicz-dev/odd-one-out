@@ -4,4 +4,4 @@
   entry: odd-one-out js .
   language: node
   pass_filenames: false
-  files: \.(html?|js|mjs|cjs|ts|mts)$
+  files: (?i)\.(html?|js|mjs|cjs|ts|mts)$

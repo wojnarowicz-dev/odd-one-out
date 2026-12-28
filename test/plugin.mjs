@@ -195,8 +195,8 @@ const hooks = fs.readFileSync(hooksPath, 'utf8');
 assert.match(hooks, /^- id: odd-one-out$/m);
 assert.match(hooks, /^\s+entry: odd-one-out/m);
 assert.match(hooks, /^\s+language: node$/m);
-assert.match(hooks, /^\s+files: \\.\(html\?\|js\|mjs\|cjs\|ts\|mts\)\$$/m,
-  'the pre-commit hook must skip repositories with no js detector inputs');
+assert.match(hooks, /^\s+files: \(\?i\)\\.\(html\?\|js\|mjs\|cjs\|ts\|mts\)\$$/m,
+  'the pre-commit hook must match js detector inputs regardless of extension case');
 
 for (const file of ['commands/odd-one-out.md', 'commands/odd-one-out-init.md', 'skills/odd-one-out/SKILL.md']) {
   const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
