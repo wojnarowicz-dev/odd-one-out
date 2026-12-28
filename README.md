@@ -111,6 +111,7 @@ jobs:
       - name: Record the baseline snapshot
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          FETCH_TOKEN: ${{ github.token }}
         run: |
           base="$BASE"
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
@@ -118,7 +119,7 @@ jobs:
             exit 0
           fi
           if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
-            git fetch --no-tags origin "$base" || true
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 -w0)" fetch --no-tags origin "$base" || true
           fi
           if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
             echo "Baseline commit $base is not available; the current scan will treat every finding as new."
