@@ -8,27 +8,66 @@
 [![npm](https://img.shields.io/npm/v/odd-one-out.svg)](https://www.npmjs.com/package/odd-one-out)
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-<sub>Claude Code plugin · MCP server · GitHub Action · Node 18+ · Linux and Windows</sub>
+<sub>Claude Code plugin · MCP server · GitHub Action · Node 18+ · macOS, Linux, and Windows</sub>
 
-[Quick Start](#quick-start) · [GitHub Action](#github-action) · [MCP](#mcp) · [Reference](docs/reference.md)
+[Quick Start](#quick-start) · [Changelog](CHANGELOG.md) · [GitHub Action](#github-action) · [MCP](#mcp) · [Reference](docs/reference.md)
 
 ![odd-one-out js . catching persistDraft on a notes page](https://raw.githubusercontent.com/wojnarowicz-dev/odd-one-out/master/docs/demo.svg)
 
 </div>
 
-Five detectors: `js` finds a name called like a function that the page does not know, `java` compares call pairs on the same receiver, `deps` finds a shared layer that a few sites bypass, `sql` finds a `revoke` without `grant execute` in the same migration, and `pom` finds a dead `dependencyManagement` entry.
+Finds convention deviations in Java, JavaScript, TypeScript, Maven `pom.xml`, and SQL migrations by comparing each site with the rest of the same repository.
+
+## Requirements
+
+- Node.js 18 or newer
+- macOS, Linux, or Windows
+- npm installs the WebAssembly parsers with the package. No native build.
 
 ## Quick Start
 
-```
-npx odd-one-out js .
+```bash
+npx odd-one-out js .                      # scan JavaScript and TypeScript in this directory
+npx odd-one-out js . --format sarif       # print SARIF 2.1.0 on stdout
+npx odd-one-out js . --quiet              # CI: keep exit codes, hide the text report
+npx odd-one-out --version                 # print the installed version
 ```
 
-Pure WASM, no native build. Node 18 or newer. Java, JavaScript, TypeScript, Maven `pom.xml`, and SQL migrations.
+Use with Claude Code (v2.1.337+): `/plugin install wojnarowicz-dev/odd-one-out`
+
+After install: `npx odd-one-out --version`, then `npx odd-one-out js .`
 
 This page describes 0.5.0. npm still serves 0.4.0; until 0.5.0 is published, install the current code in your project with `npm install -D github:wojnarowicz-dev/odd-one-out` and the command above will use it.
 
+A leftover `persistDraft` call on a notes page exits `1`:
+
+```
+# odd-one-out / js: a name called like a function, defined nowhere
+root=.
+pages with inline scripts=1  inline blocks=1  script files=0
+rule=orphan  exclusions=12 (defaults)
+ORPHANS=1
+
+## [1] persistDraft  —  index.html:21
+
+   WHAT IS INCONSISTENT
+     Called like a function (1x on this page), but the page does not know it:
+     no definition in its inline scripts, none of the loaded <script src> files exposes it,
+     and it is not a built-in.
+     The page defines 3 other names and those are all recognised.
+
+   READY-MADE FIX (not applied)
+     Remove the call or restore the definition. If it is a leftover from a removed
+     function — delete line index.html:21.
+     If this is deliberate, add next to it:  // odd-one-out: ok — reason
+
+
+summary: actionable=1  explained=0  notApplicable=0  unreachable=0
+```
+
 `persistDraft` is called once and defined nowhere on that page. The other three names are recognised.
+
+Five detectors: `js` finds a name called like a function that the page does not know, `java` compares call pairs on the same receiver, `deps` finds a shared layer that a few sites bypass, `sql` finds a `revoke` without `grant execute` in the same migration, and `pom` finds a dead `dependencyManagement` entry. Counted from the CLI help on Node.js; reproduce with `npx odd-one-out --help`.
 
 Java uses the same idea on call pairs:
 

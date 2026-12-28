@@ -5,6 +5,7 @@ All notable changes to this project are recorded here. The format follows
 
 ## Unreleased
 
+* Claude Code can install the repository as a plugin with `/plugin install wojnarowicz-dev/odd-one-out`.
 * The README and reference document `upload-sarif: true` with `security-events: write`.
 * The Action step summary escapes HTML, backticks, backslashes, and pipes, and lists at most 50 findings.
 * SARIF upload runs only when that step wrote a fresh SARIF file (`sarif-ready`).

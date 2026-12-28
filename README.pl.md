@@ -8,23 +8,38 @@
 [![npm](https://img.shields.io/npm/v/odd-one-out.svg)](https://www.npmjs.com/package/odd-one-out)
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-<sub>wtyczka Claude Code · serwer MCP · GitHub Action · Node 18+ · Linux i Windows</sub>
+<sub>wtyczka Claude Code · serwer MCP · GitHub Action · Node 18+ · macOS, Linux i Windows</sub>
 
-[Szybki start](#szybki-start) · [GitHub Action](#github-action) · [MCP](#mcp) · [Dokumentacja](docs/reference.pl.md) · [English](README.md)
+[Szybki start](#szybki-start) · [Historia zmian](CHANGELOG.md) · [GitHub Action](#github-action) · [MCP](#mcp) · [Dokumentacja](docs/reference.pl.md) · [English](README.md)
 
 ![odd-one-out js . łapie persistDraft na stronie z notatkami](https://raw.githubusercontent.com/wojnarowicz-dev/odd-one-out/master/docs/demo.svg)
 
 </div>
 
+Znajduje odchylenia od konwencji w Javie, JavaScripcie, TypeScripcie, Maven `pom.xml` i migracjach SQL, porównując każde miejsce z resztą tego samego repozytorium.
+
+## Wymagania
+
+- Node.js 18 albo nowszy
+- macOS, Linux albo Windows
+- npm instaluje parsery WebAssembly razem z pakietem. Bez natywnego budowania.
+
 ## Szybki start
 
-```
-npx odd-one-out js .
+```bash
+npx odd-one-out js .                      # skan JavaScript i TypeScript w tym katalogu
+npx odd-one-out js . --format sarif       # SARIF 2.1.0 na stdout
+npx odd-one-out js . --quiet              # CI: te same kody wyjścia, bez raportu tekstowego
+npx odd-one-out --version                 # wypisz zainstalowaną wersję
 ```
 
-Czysty WASM, bez natywnego budowania. Node 18 albo nowszy. Java, JavaScript, TypeScript, Maven `pom.xml` i migracje SQL.
+W Claude Code (v2.1.337+): `/plugin install wojnarowicz-dev/odd-one-out`
+
+Po instalacji: `npx odd-one-out --version`, potem `npx odd-one-out js .`
 
 Ta strona opisuje wersję 0.5.0. W npm jest jeszcze 0.4.0; do czasu publikacji 0.5.0 zainstaluj aktualny kod w swoim projekcie: `npm install -D github:wojnarowicz-dev/odd-one-out`, a powyższe polecenie użyje właśnie jego.
+
+Pozostałe wywołanie `persistDraft` na stronie z notatkami kończy się kodem `1`:
 
 Strona z notatkami definiuje `openEditor`, `closeEditor` i `saveNote`. Zostaje jedno wywołanie po usuniętej funkcji:
 
@@ -52,6 +67,8 @@ podsumowanie: doDecyzji=1  wyjasnione=0  nieDotyczy=0  nieodczytane=0
 ```
 
 `persistDraft` jest wołane raz i nigdzie na tej stronie niezdefiniowane. Pozostałe trzy nazwy są rozpoznane.
+
+Pięć detektorów. Liczba pochodzi z pomocy CLI na Node.js; powtórz przez `npx odd-one-out --help`.
 
 Java działa tak samo na parach wywołań:
 
