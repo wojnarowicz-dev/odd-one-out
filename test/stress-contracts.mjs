@@ -132,7 +132,31 @@ try {
     assert.equal(cfg.isExcluded(relFile), false);
     assert.equal(cfg.isExcluded(path.join(root, 'build', 'Hidden.java')), true);
     assert.equal(cfg.isExcluded(path.relative(process.cwd(), path.join(root, 'build', 'Hidden.java'))), true);
+    assert.equal(cfg.isExcluded('src/App.java'), false);
+    assert.equal(cfg.isExcluded('build/Hidden.java'), true);
     console.log('  PASS  exclusion matching is identical for absolute and relative paths');
+  }
+
+  // ---- root-relative excludes stay stable when cwd is inside the scan root ----
+  {
+    const root = path.join(TMP, 'cwd-root');
+    const nested = path.join(root, 'build');
+    fs.mkdirSync(path.join(root, 'src'), { recursive: true });
+    fs.mkdirSync(nested, { recursive: true });
+    fs.writeFileSync(path.join(root, 'src', 'page.html'), ORPHAN_PAGE);
+    const prev = process.cwd();
+    try {
+      process.chdir(nested);
+      const cfg = loadConfig([], root, { extraDefaults: JS_TEST_EXCLUDE });
+      assert.equal(cfg.isExcluded('src/page.html'), false);
+      assert.equal(cfg.isExcluded('build/Hidden.java'), true);
+    } finally {
+      process.chdir(prev);
+    }
+    const r = run(['js', root, '--lang', 'en'], { cwd: nested });
+    assert.equal(r.status, 1, 'js must still read src/ when cwd is inside build/\n' + r.out);
+    assert.match(r.out, /persistDraft/);
+    console.log('  PASS  root-relative excludes ignore a cwd nested under the scan root');
   }
 
   // ---- P0: deep a+a chain (20,000 operands) ----

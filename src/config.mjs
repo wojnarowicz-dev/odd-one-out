@@ -94,8 +94,28 @@ function toRegExp(pattern, flags = '') {
 }
 
 /**
+ * Relative path from `absRoot` when `absP` is inside that root.
+ * @param {string} absRoot
+ * @param {string} absP
+ * @returns {string | null}
+ */
+function relInside(absRoot, absP) {
+  const rel = path.relative(absRoot, absP);
+  if (rel && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel)) {
+    return normalizeRel(rel);
+  }
+  return null;
+}
+
+/**
  * Path used by exclusion matchers: relative to the scan root when `p` is
  * inside that root, otherwise the normalised form of `p` itself.
+ *
+ * Callers spell paths in two ways. `java`, `deps`, and `sql` pass a joined
+ * path, which is cwd-relative when the scan argument is relative. `js` and
+ * `init` pass a path already relative to the scan root. Resolving every
+ * relative spelling against cwd would rewrite those root-relative paths
+ * whenever the process cwd is not the scan root.
  * @param {unknown} p
  * @param {string} root
  * @returns {string}
@@ -103,12 +123,19 @@ function toRegExp(pattern, flags = '') {
 function pathForMatch(p, root) {
   const raw = String(p);
   const absRoot = path.resolve(root);
-  const absP = path.isAbsolute(raw) ? raw : path.resolve(raw);
-  const rel = path.relative(absRoot, absP);
-  if (rel && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel)) {
-    return normalizeRel(rel);
+  if (path.isAbsolute(raw)) {
+    return relInside(absRoot, raw) ?? normalizeRel(raw);
   }
-  return normalizeRel(raw);
+  const rawNorm = normalizeRel(raw);
+  const fromCwd = relInside(absRoot, path.resolve(raw));
+  const fromRoot = relInside(absRoot, path.resolve(absRoot, raw));
+  if (fromCwd && fromRoot && fromCwd !== fromRoot) {
+    // A joined spelling still contains the scan-root prefix, so the
+    // cwd-relative form is a suffix of the original path.
+    const joined = rawNorm === fromCwd || rawNorm.endsWith('/' + fromCwd);
+    return joined ? fromCwd : fromRoot;
+  }
+  return fromCwd ?? fromRoot ?? rawNorm;
 }
 
 /**
