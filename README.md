@@ -117,12 +117,25 @@ jobs:
             echo "No baseline commit is available; the current scan will treat every finding as new."
             exit 0
           fi
+          if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$base" || true
+          fi
+          if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "Baseline commit $base is not available; the current scan will treat every finding as new."
+            exit 0
+          fi
+          git worktree remove --force "$RUNNER_TEMP/odd-one-out-base" >/dev/null 2>&1 || true
+          git worktree prune
           git worktree add "$RUNNER_TEMP/odd-one-out-base" "$base"
           set +e
-          npx odd-one-out js "$RUNNER_TEMP/odd-one-out-base" --json .odd-one-out/js.json
+          (
+            cd "$RUNNER_TEMP/odd-one-out-base"
+            npx --prefix "$GITHUB_WORKSPACE" odd-one-out js . --json "$GITHUB_WORKSPACE/.odd-one-out/js.json"
+          )
           status=$?
           set -e
-          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+          # 0 = clean baseline, 1 = baseline findings, 2 = nothing readable to record
+          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ] && [ "$status" -ne 2 ]; then
             exit "$status"
           fi
       - run: npx odd-one-out js . --json .odd-one-out/js.json
