@@ -89,6 +89,12 @@ assert.match(skill, /deps\s+<java-js-ts-source-dir>/,
   'the skill must point deps at Java, JavaScript, and TypeScript sources');
 assert.match(skill, /--fail-on-state/,
   'the skill must re-scan with --fail-on-state after alignment');
+assert.match(skill, /CLAUDE_PLUGIN_ROOT`? is unset/,
+  'the skill must say how to start the CLI when CLAUDE_PLUGIN_ROOT is unset');
+assert.match(skill, /node bin\/odd-one-out\.mjs/,
+  'the portable skill must run the clone CLI without npx');
+assert.match(skill, /"command": "odd-one-out"/,
+  'the portable MCP config must start the installed binary without npx');
 const skillFront = skill.match(/^---\n([\s\S]*?)\n---/);
 assert.ok(skillFront, 'SKILL.md must start with YAML front matter');
 assert.match(skillFront[1], /^description: .+$/m,

@@ -19,6 +19,8 @@ skip single-function bug hunts.
 
 ## CLI
 
+When this skill is loaded as a Claude Code plugin, run the bundled CLI:
+
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" js    <web-project-dir>
 node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" java  <java-source-dir>
@@ -28,6 +30,15 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" pom   --pom <pom.xml> --tree <d
 node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" rank  .odd-one-out/java.json .odd-one-out/sql.json
 node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" --mcp
 ```
+
+When this skill is copied into Cursor, Codex, or Gemini CLI, `CLAUDE_PLUGIN_ROOT` is unset. Then run the same arguments with the installed binary, or from a clone of this repository:
+
+```bash
+odd-one-out js    <web-project-dir>
+node bin/odd-one-out.mjs js    <web-project-dir>
+```
+
+Use `odd-one-out` after a global install. Use `node bin/odd-one-out.mjs` inside the clone. From another project, clone this repository and point `node` at that clone's `bin/odd-one-out.mjs`.
 
 `--lang en` is the default. English `js` output prints `rule=orphan`.
 
@@ -44,6 +55,8 @@ mvn -o -B dependency:tree > deptree.txt
 node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" pom --pom pom.xml --tree deptree.txt
 ```
 
+If `CLAUDE_PLUGIN_ROOT` is unset, run `odd-one-out pom --pom pom.xml --tree deptree.txt` or `node bin/odd-one-out.mjs pom --pom pom.xml --tree deptree.txt`.
+
 The tree must match the same `pom.xml` revision and profile set. `mvn -P X`
 disables `activeByDefault` profiles; a mismatched profile list produces false
 findings. If Maven cannot run, skip `pom`.
@@ -55,7 +68,11 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" js . --format sarif
 node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" js . --sarif odd-one-out.sarif
 ```
 
+If `CLAUDE_PLUGIN_ROOT` is unset, use `odd-one-out` or `node bin/odd-one-out.mjs` with the same arguments.
+
 ## MCP
+
+Claude Code plugin:
 
 ```json
 {
@@ -63,6 +80,19 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs" js . --sarif odd-one-out.sarif
     "odd-one-out": {
       "command": "node",
       "args": ["${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs", "--mcp"]
+    }
+  }
+}
+```
+
+When `CLAUDE_PLUGIN_ROOT` is unset, start the installed binary:
+
+```json
+{
+  "mcpServers": {
+    "odd-one-out": {
+      "command": "odd-one-out",
+      "args": ["--mcp"]
     }
   }
 }
