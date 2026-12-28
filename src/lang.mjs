@@ -140,6 +140,16 @@ const S = {
   'cmdJs': { en: 'JavaScript and TypeScript: a name called like a function that the page does not know.', pl: 'JavaScript i TypeScript: nazwa wolana jak funkcja, ktorej strona nie zna.' },
   'cmdDiff': { en: 'Diff between two saved runs: what appeared, what is gone, what changed.', pl: 'Roznica miedzy dwoma zapisami: co doszlo, co zniknelo, co sie zmienilo.' },
   'cmdRank': { en: 'One ranked list across detectors — what to read first.', pl: 'Jeden ranking ponad detektorami — co czytac pierwsze.' },
+  'cmdInit': { en: 'Inspect the project and write a least-privilege GitHub Actions workflow.', pl: 'Obejrzyj projekt i zapisz workflow GitHub Actions z najmniejszymi uprawnieniami.' },
+  'initUnknownFlag': { en: 'Unknown init flag: {0}', pl: 'Nieznana flaga init: {0}' },
+  'initTooManyArgs': { en: 'init takes at most one directory.', pl: 'init przyjmuje najwyzej jeden katalog.' },
+  'initExists': { en: '{0} already exists.', pl: '{0} juz istnieje.' },
+  'initExistsHint': { en: 'Re-run with --force to overwrite it, or --dry-run to print the workflow.', pl: 'Uruchom ponownie z --force, zeby nadpisac, albo z --dry-run, zeby wypisac workflow.' },
+  'initWriteFailed': { en: 'Could not write {0}: {1}', pl: 'Nie udalo sie zapisac {0}: {1}' },
+  'initDetected': { en: 'Detected: {0}', pl: 'Wykryto: {0}' },
+  'initDetectedNone': { en: 'none', pl: 'brak' },
+  'initWrote': { en: 'Wrote {0}', pl: 'Zapisano {0}' },
+  'initSymlink': { en: 'Refusing to write through a symbolic link: {0}', pl: 'Odmawiam zapisu przez dowiazanie: {0}' },
   'optPomNote': { en: '(the tree must come from THE SAME pom.xml revision and profile set)', pl: '(drzewo musi pochodzic z TEJ SAMEJ rewizji pom.xml i tego samego zestawu profili)' },
   // ---------- input validation ----------
   'configUnreadable': {

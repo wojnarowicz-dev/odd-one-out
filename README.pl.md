@@ -96,6 +96,8 @@ jobs:
       - uses: wojnarowicz-dev/odd-one-out@master
 ```
 
+Opcjonalnie: `odd-one-out init` zapisuje `.github/workflows/odd-one-out.yml` po obejrzeniu projektu. `--dry-run` wypisuje workflow i nic nie zapisuje. W Claude Code `/odd-one-out-init` pokazuje ten podgląd i zapisuje plik dopiero po potwierdzeniu.
+
 Workflow z bazą, który zgłasza tylko to, co nowe:
 
 ```yaml

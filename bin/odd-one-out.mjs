@@ -60,6 +60,12 @@ const COMMANDS = {
     descKey: 'cmdRank',
     options: '--top 20  --age <repo-dir>  --stability  (both OFF by default)',
   },
+  init: {
+    module: null,
+    arg: '[dir] [--dry-run] [--force]',
+    descKey: 'cmdInit',
+    options: '--dry-run --force',
+  },
 };
 
 const { help } = await import(new URL('./usage.mjs', import.meta.url).href);
@@ -82,6 +88,10 @@ if (cmd === '--version' || cmd === '-v') {
   const { createRequire } = await import('node:module');
   console.log(createRequire(import.meta.url)('../package.json').version);
   process.exit(0);
+}
+if (cmd === 'init') {
+  const { runInit } = await import(pathToFileURL(path.join(SRC, 'init.mjs')).href);
+  process.exit(runInit(rest));
 }
 if (!COMMANDS[cmd]) {
   console.error(t('unknownCommand', cmd));

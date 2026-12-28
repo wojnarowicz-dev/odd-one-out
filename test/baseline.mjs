@@ -61,7 +61,7 @@ const CASES = [
 // missing: `diff` and `rank` do not scan anything. They READ snapshots that a
 // detector wrote, so there is no "previous run" of their own to compare
 // against — the baseline is their input, not their memory.
-const NOT_DETECTORS = { diff: 'reads two snapshots, does not scan', rank: 'reads snapshots, does not scan' };
+const NOT_DETECTORS = { diff: 'reads two snapshots, does not scan', rank: 'reads snapshots, does not scan', init: 'writes a workflow, does not scan' };
 const offered = [...spawnSync(process.execPath, [CLI, '--help'],
   { cwd: ROOT, encoding: 'utf8' }).stdout.matchAll(/^\s{2}([a-z]+)\s{2,}\S/gm)]
   .map(m => m[1]);

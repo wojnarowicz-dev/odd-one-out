@@ -5,6 +5,7 @@ All notable changes to this project are recorded here. The format follows
 
 ## Unreleased
 
+* Optional `odd-one-out init` inspects a project and writes a least-privilege GitHub Actions workflow. `--dry-run` prints the workflow without writing. Claude Code `/odd-one-out-init` shows the preview and writes the file only after confirmation.
 * Claude Code can install the repository as a plugin with `/plugin install wojnarowicz-dev/odd-one-out`.
 * The plugin command and skill run the bundled CLI with `node "${CLAUDE_PLUGIN_ROOT}/bin/odd-one-out.mjs"`.
 * The plugin command runs `deps` on Java, JavaScript, and TypeScript, and after alignment re-scans with `--fail-on-state`.
