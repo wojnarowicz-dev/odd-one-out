@@ -4,8 +4,8 @@
 // a `/`-separated relative path, lowercased, with no leading `./`. A naive
 // `.includes('test')` would hide `latest.js`, `contest.mjs` and `attest.ts`.
 
-/** Directory names that hold tests, fixtures, or snapshots — whole segments only. */
-export const JS_TEST_DIR = /(^|\/)(__tests__|__fixtures__|fixtures?|testdata|tests?|spec|__snapshots__)(\/|$)/i;
+/** Documented JS test/fixture directories — whole segments only. */
+export const JS_TEST_DIR = /(^|\/)(__tests__|fixtures|tests?)(\/|$)/i;
 
 /** Co-located test files: `foo.test.js`, `bar.spec.ts`, not `latest.js`. */
 export const JS_TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/i;

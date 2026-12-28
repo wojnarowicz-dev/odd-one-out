@@ -104,8 +104,11 @@ export function installFatalHandler() {
  * @returns {boolean}
  */
 export function wantsMachineStdout(argv = process.argv) {
-  return argv.includes('--json') || argv.includes('--sarif')
-    || argv.includes('--format');
+  if (argv.includes('--json') || argv.includes('--sarif')) return true;
+  const at = argv.indexOf('--format');
+  if (at < 0) return false;
+  const fmt = String(argv[at + 1] ?? '').toLowerCase();
+  return fmt === 'json' || fmt === 'sarif' || fmt === 'github';
 }
 
 /**

@@ -99,6 +99,7 @@ if (cmd === '--mcp' || cmd === 'mcp') {
     process.exit(0);
   } catch (err) {
     handleFatal(err);
+    halt(typeof process.exitCode === 'number' && process.exitCode !== 0 ? process.exitCode : 2);
   }
 }
 if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help') usage(0);
@@ -113,6 +114,7 @@ if (cmd === 'init') {
     process.exit(runInit(rest));
   } catch (err) {
     handleFatal(err);
+    halt(typeof process.exitCode === 'number' && process.exitCode !== 0 ? process.exitCode : 2);
   }
 }
 const spec = COMMANDS[cmd];

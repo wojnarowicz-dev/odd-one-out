@@ -212,14 +212,14 @@ export function inspectProject(root) {
     walk((rel, name) => {
       if ((JS_HTML.test(name) || JS_SCRIPT.test(name)) && visibleTo(jsCfg, '.', rel)) js = true;
       if (JS_SCRIPT.test(name) && visibleTo(depsRootCfg, '.', rel)) jsScripts = true;
-      if (name.endsWith('.java')) {
+      if (name.toLowerCase().endsWith('.java')) {
         if (javaSrcCfg && visibleTo(javaSrcCfg, javaSrc, rel)) javaInSrc = true;
         if (visibleTo(javaRootCfg, '.', rel)) javaAtRoot = true;
         if (depsJavaSrcCfg && visibleTo(depsJavaSrcCfg, javaSrc, rel)) depsJavaInSrc = true;
         if (visibleTo(depsRootCfg, '.', rel)) depsJavaAtRoot = true;
       }
       // SQL reads only the top-level files of the directory it is given.
-      if (name.endsWith('.sql')) {
+      if (name.toLowerCase().endsWith('.sql')) {
         const dir = relDir(rel);
         if (!sqlCfg(dir).isExcluded(rel)) sqlDirs.add(dir);
       }

@@ -88,8 +88,8 @@ function collect(dir, acc = { html: [], script: [] }) {
     if (e.isSymbolicLink()) continue;
     const p = path.join(dir, e.name);
     const relPath = normalizeRel(path.relative(ROOT, p) || e.name);
-    if (cfg.isExcluded(p) || cfg.isExcluded(relPath)) continue;
-    if (!includeTests && cfg.excludeDefaults !== false && (isJsTestPath(relPath) || isJsTestPath(p))) continue;
+    if (cfg.isExcluded(relPath)) continue;
+    if (!includeTests && cfg.excludeDefaults !== false && isJsTestPath(relPath)) continue;
     if (e.isDirectory()) { collect(p, acc); continue; }
     if (!e.isFile()) continue;
     if (/\.html?$/i.test(e.name)) acc.html.push(p);
@@ -436,7 +436,12 @@ for (const f of sources.html) {
   const allCalls = [];
   for (const b of inline) {
     const a = analyseSource(b.content ?? '', f);
-    if (!a) continue;
+    if (!a) {
+      // A skipped block may hold the only definition of a name. Judging the
+      // remaining calls would invent orphans, so the page stays unread.
+      unread.push('(inline script)');
+      continue;
+    }
     for (const d of a.definitions) own.add(d);
     for (const w of a.calls)
       allCalls.push({ ...w, line: w.line + (b.lineOffset ?? 0) });

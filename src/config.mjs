@@ -20,7 +20,7 @@ import path from 'node:path';
 import { t } from './lang.mjs';
 import { valueOf } from './args.mjs';
 import { errorMessage, isRecord } from './errors.mjs';
-import { normalizeMatch } from './paths.mjs';
+import { normalizeMatch, normalizeRel } from './paths.mjs';
 
 /**
  * @typedef {import('./types.mjs').LoadedConfig} LoadedConfig
@@ -56,10 +56,21 @@ export const CONFIG_NAME = '.odd-one-out.json';
 // tool meant to survive `npm i -g` has a cost.
 const META = '.+^${}()|[]\\';
 /**
+ * Java test class names are a product convention (`Latest.java` is not a test).
+ * Directory and extension rules stay case-insensitive for Windows.
  * @param {string} pattern
+ * @returns {boolean}
+ */
+function isJavaProductPattern(pattern) {
+  return /\*(?:Test|Tests|IT)\.java$/.test(normalizeRel(pattern));
+}
+
+/**
+ * @param {string} pattern
+ * @param {string} [flags]
  * @returns {RegExp}
  */
-function toRegExp(pattern) {
+function toRegExp(pattern, flags = '') {
   let out = '';
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i];
@@ -78,7 +89,25 @@ function toRegExp(pattern) {
       out += c;
     }
   }
-  return new RegExp('^' + out + '$', 'i');
+  return new RegExp('^' + out + '$', flags);
+}
+
+/**
+ * Path used by exclusion matchers: relative to the scan root when `p` is
+ * inside that root, otherwise the normalised form of `p` itself.
+ * @param {unknown} p
+ * @param {string} root
+ * @returns {string}
+ */
+function pathForMatch(p, root) {
+  const raw = String(p);
+  if (path.isAbsolute(raw)) {
+    const rel = path.relative(path.resolve(root), raw);
+    if (rel && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel)) {
+      return normalizeRel(rel);
+    }
+  }
+  return normalizeRel(raw);
 }
 
 /**
@@ -149,7 +178,12 @@ export function loadConfig(argv = [], root = process.cwd(), opts = {}) {
   const includeTests = argv.includes('--include-tests');
   const extraDefaults = (!includeTests && opts.extraDefaults) ? opts.extraDefaults : [];
   const exclude = [...(useDefaults ? [...DEFAULT_EXCLUDE, ...extraDefaults] : []), ...(raw.exclude || [])];
-  const regexes = exclude.map(p => toRegExp(normalizeMatch(p)));
+  const matchers = exclude.map(pattern => {
+    if (isJavaProductPattern(pattern)) {
+      return { insensitive: false, javaExt: true, re: toRegExp(normalizeRel(pattern)) };
+    }
+    return { insensitive: true, javaExt: false, re: toRegExp(normalizeMatch(pattern), 'i') };
+  });
 
   // mute: a list of finding ids, or objects {id, reason}
   /** @type {Map<string, string>} */
@@ -172,8 +206,11 @@ export function loadConfig(argv = [], root = process.cwd(), opts = {}) {
     /** whether to skip this path while READING */
     /** @param {string} p */
     isExcluded(p) {
-      const s = norm(p);
-      return regexes.some(r => r.test(s));
+      const rel = pathForMatch(p, root);
+      return matchers.some(m => {
+        const candidate = m.javaExt ? rel.replace(/\.java$/i, '.java') : rel;
+        return m.re.test(m.insensitive ? candidate.toLowerCase() : candidate);
+      });
     },
     /** whether a finding with this id is hidden IN THE REPORT (population stays) */
     /** @param {string | undefined} id */

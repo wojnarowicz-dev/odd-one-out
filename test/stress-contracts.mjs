@@ -98,6 +98,8 @@ try {
     assert.equal(isJsTestPath('latest.js'), false);
     assert.equal(isJsTestPath('contest.mjs'), false);
     assert.equal(isJsTestPath('attest.ts'), false);
+    assert.equal(isJsTestPath('spec/app.js'), false);
+    assert.equal(isJsTestPath('testdata/app.js'), false);
     assert.equal(normalizeMatch(winSql), 'examples/my app/supabase/migrations/001_init.sql');
     assert.equal(quotePath('examples/my app/supabase/migrations'), "'examples/my app/supabase/migrations'");
     assert.equal(compareRel('b.js', 'a.js') > 0, true);
@@ -105,10 +107,17 @@ try {
     const cfg = loadConfig([], TMP, { extraDefaults: JS_TEST_EXCLUDE });
     assert.equal(cfg.isExcluded(winFile), true);
     assert.equal(cfg.isExcluded('C:\\Users\\Jan Kowalski\\repo\\src\\latest.js'), false);
+    const javaCfg = loadConfig([], TMP);
+    assert.equal(javaCfg.isExcluded('Latest.java'), false);
+    assert.equal(javaCfg.isExcluded('Contests.java'), false);
+    assert.equal(javaCfg.isExcluded('Submit.java'), false);
+    assert.equal(javaCfg.isExcluded('FooTest.java'), true);
+    assert.equal(javaCfg.isExcluded('FooTests.java'), true);
+    assert.equal(javaCfg.isExcluded('FooIT.java'), true);
     console.log('  PASS  Windows paths normalise, match case-insensitively, and quote spaces');
   }
 
-  // ---- P0: deep a+a chain (Kodzik: 20,000 operands) ----
+  // ---- P0: deep a+a chain (20,000 operands) ----
   {
     const d = dir('plus-chain');
     const n = 20000;
@@ -382,6 +391,96 @@ try {
     assert.match(r.out, /db\/migrate/);
     assertAscii(r.stderr);
     console.log('  PASS  sql hint names the nested directory that holds .sql files');
+  }
+
+  // ---- Java product suffixes stay case-sensitive ----
+  {
+    const d = dir('java-latest');
+    fs.writeFileSync(path.join(d, 'Latest.java'), 'class Latest {}\n');
+    fs.writeFileSync(path.join(d, 'Contests.java'), 'class Contests {}\n');
+    fs.writeFileSync(path.join(d, 'Submit.java'), 'class Submit {}\n');
+    const r = run(['java', d, '--lang', 'en']);
+    assert.notEqual(r.status, 2, 'Latest/Contests/Submit must still be scanned\n' + r.out);
+    assert.doesNotMatch(r.out, /No \.java files found/);
+    console.log('  PASS  java scans Latest.java, Contests.java, and Submit.java');
+  }
+
+  // ---- scan root under an ancestor named test ----
+  {
+    const root = path.join(TMP, 'ancestor', 'test', 'webapp');
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(path.join(root, 'page.html'), ORPHAN_PAGE);
+    const r = run(['js', root, '--lang', 'en']);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /persistDraft/);
+    console.log('  PASS  a scan root under .../test/... still reads project sources');
+  }
+
+  // ---- documented JS skips do not hide spec/ or testdata/ ----
+  {
+    const d = dir('js-spec-dir');
+    fs.mkdirSync(path.join(d, 'spec'), { recursive: true });
+    fs.writeFileSync(path.join(d, 'spec', 'page.html'), ORPHAN_PAGE);
+    const r = run(['js', d, '--lang', 'en']);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /persistDraft/);
+    console.log('  PASS  production files under spec/ are still scanned');
+  }
+
+  // ---- --format text keeps missing-source text on stdout ----
+  {
+    const d = dir('js-format-text-empty');
+    fs.writeFileSync(path.join(d, 'readme.txt'), 'no sources\n');
+    const r = run(['js', d, '--lang', 'en', '--format', 'text']);
+    assert.equal(r.status, 2, r.out);
+    assert.match(r.stdout, /No \.html\/\.js\/\.ts files found/);
+    console.log('  PASS  --format text keeps the missing-source explanation on stdout');
+  }
+
+  // ---- action-report halt is not labelled an internal error ----
+  {
+    const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'action-report.mjs')], {
+      encoding: 'utf8',
+    });
+    assert.equal(r.status, 2, (r.stdout || '') + (r.stderr || ''));
+    assert.match(r.stderr || '', /needs --sarif/);
+    assert.doesNotMatch((r.stdout || '') + (r.stderr || ''), /internal error: halt/);
+    console.log('  PASS  action-report halt keeps the usage line and omits internal error');
+  }
+
+  // ---- init sees uppercase Java and SQL names ----
+  {
+    const d = dir('init-upper');
+    fs.mkdirSync(path.join(d, 'src', 'main', 'java'), { recursive: true });
+    fs.writeFileSync(path.join(d, 'src', 'main', 'java', 'App.JAVA'), 'class App {}\n');
+    fs.mkdirSync(path.join(d, 'supabase', 'migrations'), { recursive: true });
+    fs.writeFileSync(path.join(d, 'supabase', 'migrations', '0001_init.SQL'), 'select 1;\n');
+    const r = run(['init', '--dry-run', '--lang', 'en'], { cwd: d });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.stdout, /detector: java/);
+    assert.match(r.stdout, /detector: sql/);
+    console.log('  PASS  init detects App.JAVA and 0001_init.SQL');
+  }
+
+  // ---- skipped inline AST block must not invent orphans ----
+  {
+    const d = dir('js-ast-skip-inline');
+    const huge = 'const x = ' + Array.from({ length: 260000 }, () => 'a').join(' + ')
+      + ';\nfunction persistDraft() {}\n';
+    fs.writeFileSync(path.join(d, 'page.html'), `<!doctype html>
+<html><body>
+<script>
+${huge}
+</script>
+<script>
+  persistDraft();
+</script>
+</body></html>
+`);
+    const r = run(['js', d, '--lang', 'en']);
+    assert.notEqual(r.status, 1, 'skipped definition block must not invent an orphan\n' + r.out);
+    assert.doesNotMatch(r.out, /ORPHANS=[1-9]/);
+    console.log('  PASS  a skipped inline AST block does not invent orphans');
   }
 } finally {
   fs.rmSync(TMP, { recursive: true, force: true });
